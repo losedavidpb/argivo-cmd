@@ -40,6 +40,7 @@ function _argivo::check() {
     # Check that the script is a valid argivo script
     _argivo::validate_script_structure "$script" || return 1
     _argivo::validate_script_semantics "$script" || return 1
+    _argivo::validate_internal_command_requirements || return 1
     _argivo::validate_command_dependencies || return 1
 
     # Show validation results if verbose is active
@@ -119,6 +120,7 @@ function _argivo::validate_script_semantics() {
     local pending_annotations=false
     local hidden=false
     local alias=""
+    local option=""
 
     local line
 
@@ -149,7 +151,9 @@ function _argivo::validate_script_semantics() {
             _argivo::start_function_section "$line" is_function_section waiting_for_open_brace brace_depth
 
             # Validate function
-            _argivo::validate_main_function_annotations "$function_name" requires exclusions "$hidden" "$alias" || return 1
+            _argivo::validate_main_function_annotations "$function_name" requires exclusions "$hidden" "$alias" "$option" || return 1
+            _argivo::validate_visibility_annotations "$function_name" "$hidden" "$alias" || return 1
+            _argivo::validate_option_annotations "$function_name" "$option" "$hidden" "$alias" requires || return 1
             _argivo::validate_name_not_reserved "$function_name" help || return 1
             _argivo::register_unique_value functions "$function_name" || return 1
 
@@ -157,6 +161,7 @@ function _argivo::validate_script_semantics() {
             # for the next function
             hidden=false
             alias=""
+            option=""
 
             # Reset annotation value registries
             # for the next function
@@ -222,7 +227,7 @@ function _argivo::validate_script_semantics() {
                     _argivo::validate_required_value "$annotation" "$value" || return 1
                     _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER" || return 1
                     _argivo::validate_name_not_reserved "$value" h || return 1
-                    _argivo::validate_value_not_registered _ARGIVO_COMMANDS "$value" || return 1
+                    _argivo::validate_value_not_registered _ARGIVO_FUNCTIONS "$value" || return 1
                     _argivo::register_unique_value annotations "$annotation" || return 1
                     _argivo::register_unique_value aliases "$value" || return 1
                 ;;
@@ -233,6 +238,16 @@ function _argivo::validate_script_semantics() {
                     # Check @hidden requirements
                     _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
                     _argivo::validate_forbidden_value "$annotation" "$value" || return 1
+                    _argivo::register_unique_value annotations "$annotation" || return 1
+                ;;
+
+                option)
+                    option="$value"
+
+                    # Check @option requirements
+                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
+                    _argivo::validate_required_value "$annotation" "$value" || return 1
+                    _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER" || return 1
                     _argivo::register_unique_value annotations "$annotation" || return 1
                 ;;
 
@@ -396,14 +411,111 @@ function _argivo::validate_main_function_annotations() {
     local -n excluded="$3"
     local hidden="$4"
     local alias="$5"
+    local option="$6"
 
     # These requirements are only applied on the main function
     if [[ "$function_name" == "main" ]]; then
-        if [[ -n "${required[*]}" || -n "${excluded[*]}" || "$hidden" == true || -n "$alias" ]]; then
-            echo "error: main function cannot use @alias, @req, @excl or @hidden"
+        if [[ -n "${required[*]}" || -n "${excluded[*]}" || "$hidden" == true || -n "$alias" || -n "$option" ]]; then
+            echo "error: main function cannot use @alias, @req, @excl, @hidden or @option"
             return 1
         fi
     fi
+
+    return 0
+}
+
+# Check the declaration and annotation restrictions of a command option
+function _argivo::validate_option_annotations() {
+    local function_name="$1"
+    local parent="$2"
+    local hidden="$3"
+    local alias="$4"
+    local -n required="$5"
+
+    [[ -n "$parent" ]] || return 0
+
+    if [[ "$function_name" == _* || "$function_name" == argivo::* ]]; then
+        echo "error: private function '$function_name' cannot be a command option"
+        return 1
+    fi
+
+    if [[ "$hidden" == "true" || -n "${required[*]}" ]]; then
+        echo "error: option '$function_name' cannot use @hidden or @req"
+        return 1
+    fi
+
+    if [[ -z "${_ARGIVO_COMMANDS[$parent]:-}" ]] || ! _argivo::is_public_command "$parent"; then
+        echo "error: invalid parent command '$parent' for option '$function_name'"
+        return 1
+    fi
+
+    return 0
+}
+
+# Check annotations that conflict with hidden or private command visibility
+function _argivo::validate_visibility_annotations() {
+    local command="$1"
+    local hidden="$2"
+    local alias="$3"
+
+    [[ -z "$alias" ]] && return 0
+
+    if [[ "$hidden" == "true" ]]; then
+        echo "error: hidden command '$command' cannot define an alias"
+        return 1
+    fi
+
+    if [[ "$command" == _* || "$command" == argivo::* ]]; then
+        echo "error: private command '$command' cannot define an alias"
+        return 1
+    fi
+
+    return 0
+}
+
+# Reject automatic internal requirements whose arguments cannot be inferred
+function _argivo::validate_internal_command_requirements() {
+    local command
+    local required
+    local param
+    local key
+    local visibility
+    local missing_params_text
+
+    local -a missing_params=()
+
+    for command in "${!_ARGIVO_REQUIRES[@]}"; do
+        for required in ${_ARGIVO_REQUIRES[$command]}; do
+            visibility=""
+
+            if [[ "${_ARGIVO_HIDDEN[$required]:-false}" == "true" ]]; then
+                visibility="hidden"
+            elif [[ "$required" == _* || "$required" == argivo::* ]]; then
+                visibility="private"
+            else
+                continue
+            fi
+
+            missing_params=()
+
+            for param in ${_ARGIVO_PARAMS[$required]:-}; do
+                key="$required:$param"
+
+                if [[ -z "${_ARGIVO_PARAM_DEFAULTS[$key]:-}" &&
+                      "${_ARGIVO_PARAM_OPTIONAL[$key]:-false}" != "true" ]]; then
+                    missing_params+=("$param")
+                fi
+            done
+
+            if ((${#missing_params[@]} > 0)); then
+                printf -v missing_params_text '%s, ' "${missing_params[@]}"
+                missing_params_text="${missing_params_text%, }"
+
+                echo "error: $visibility command '$required' required by '$command' has mandatory parameters: $missing_params_text"
+                return 1
+            fi
+        done
+    done
 
     return 0
 }

@@ -1,0 +1,133 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# Deployment settings configured before running deploy
+clean=false
+pull=false
+migrate=false
+workers=2
+recreate_mode="default"
+
+# @desc Simulated Docker application deployment
+function main() {
+    argivo::error "no command provided"
+}
+
+# @option deploy
+# @desc Remove previous containers before deployment
+function clean() {
+    clean=true
+}
+
+# @option deploy
+# @desc Pull the latest container images
+function pull() {
+    pull=true
+}
+
+# @option deploy
+# @desc Run database migrations after deployment
+function migrate() {
+    migrate=true
+}
+
+# @option deploy
+# @desc Set the number of worker containers
+# @param count type=natural Worker count
+# @example 4
+function workers() {
+    workers="$1"
+}
+
+# @option deploy
+# @desc Force containers to be recreated
+# @excl recreate
+function force_recreate() {
+    recreate_mode="force"
+}
+
+# @option deploy
+# @desc Prevent containers from being recreated
+# @excl recreate
+function no_recreate() {
+    recreate_mode="never"
+}
+
+# @desc Deploy the application to an environment
+# @param environment Deployment environment
+# @example development
+# @example staging
+# @example production
+function deploy() {
+    local environment="$1"
+    local compose_file
+    local -a up_args=()
+
+    # Select the Compose file associated
+    # with the requested environment
+    case "$environment" in
+        development|staging|production)
+            compose_file="compose.$environment.yml"
+        ;;
+
+        *)
+            argivo::error "unknown environment: $environment"
+        ;;
+    esac
+
+    echo "Deploying to $environment"
+
+    # Stop and remove previous containers when
+    # a clean deployment has been requested
+    if $clean; then
+        _docker compose \
+            -f "$compose_file" \
+            down --remove-orphans
+    fi
+
+    # Pull the latest images before starting the application
+    if $pull; then
+        _docker compose \
+            -f "$compose_file" \
+            pull
+    fi
+
+    # Start the application with the configured worker count
+    up_args=(
+        compose
+        -f "$compose_file"
+        up -d
+        --scale "worker=$workers"
+    )
+
+    case "$recreate_mode" in
+        force) up_args+=(--force-recreate) ;;
+        never) up_args+=(--no-recreate) ;;
+    esac
+
+    _docker "${up_args[@]}"
+
+    # Run database migrations inside the application container
+    if $migrate; then
+        _docker compose \
+            -f "$compose_file" \
+            exec -T app ./bin/migrate
+    fi
+
+    echo "Deployment completed"
+
+    # Argivo uses a shared Bash process, so the script resets
+    # option state before another deploy command can be executed
+    clean=false
+    pull=false
+    migrate=false
+    workers=2
+    recreate_mode="default"
+}
+
+# Simulate a Docker command without executing it
+function _docker() {
+    printf "[simulation] docker"
+    printf " %q" "$@"
+    printf '\n'
+}

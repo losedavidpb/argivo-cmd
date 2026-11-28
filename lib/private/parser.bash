@@ -18,8 +18,12 @@ _ARGIVO_SCRIPT_DESCRIPTION=""
 # Directives for configuring the interpreter
 declare -A _ARGIVO_DIRECTIVES
 
-# User-defined functions
+# User-defined functions and directly invokable commands
+declare -A _ARGIVO_FUNCTIONS
 declare -A _ARGIVO_COMMANDS
+
+# Command options, keyed by their function name and canonical parent command
+declare -A _ARGIVO_OPTIONS
 
 # Annotations for user-defined functions
 declare -A _ARGIVO_DESCRIPTIONS
@@ -52,6 +56,7 @@ function _argivo::parse_script() {
     local curr_descr=""
     local curr_alias=""
     local curr_hidden=false
+    local curr_option=""
 
     # Current parameter being parsed
     local param_descr=""
@@ -109,6 +114,19 @@ function _argivo::parse_script() {
             # Annotations must only be used before the function declaration
             if [[ "$is_function_section" == false ]]; then
                 curr_hidden=true
+            fi
+
+            continue
+        fi
+
+        # Check for command option comments in the form of:
+        # @option parent_command
+        if [[ "$line" =~ $_ARGIVO_REGEX_OPTION ]]; then
+            is_directive_section=false
+
+            # Annotations must only be used before the function declaration
+            if [[ "$is_function_section" == false ]]; then
+                curr_option="${BASH_REMATCH[1]}"
             fi
 
             continue
@@ -248,11 +266,18 @@ function _argivo::parse_script() {
             _argivo::start_function_section "$line" is_function_section waiting_for_open_brace brace_depth
 
             # Store the function name for future checks
-            _ARGIVO_COMMANDS["$function_name"]=1
+            _ARGIVO_FUNCTIONS["$function_name"]=1
+
+            if [[ -n "$curr_option" ]]; then
+                _ARGIVO_OPTIONS["$function_name"]="$curr_option"
+            else
+                _ARGIVO_COMMANDS["$function_name"]=1
+            fi
 
             # Hidden functions
             _ARGIVO_HIDDEN["$function_name"]="$curr_hidden"
             curr_hidden=false
+            curr_option=""
 
             # Script description
             if [[ "$function_name" == "main" ]]; then
@@ -329,12 +354,53 @@ function _argivo::get_commands() {
 
     # Return only public commands that can be invoked directly by users
     for cmd in "${!_ARGIVO_COMMANDS[@]}"; do
-        [[ "$cmd" == "main" ]] && continue
-        [[ "$cmd" == _* ]] && continue
-        [[ "${_ARGIVO_HIDDEN[$cmd]:-}" == "true" ]] && continue
-
+        _argivo::is_public_command "$cmd" || continue
         printf '%s\n' "$cmd"
     done | sort
+}
+
+# Check whether a command is public and can be invoked directly by users
+function _argivo::is_public_command() {
+    local command="$1"
+
+    [[ -n "${_ARGIVO_COMMANDS[$command]:-}" ]] || return 1
+    [[ "$command" != "main" ]] || return 1
+    [[ "$command" != _* && "$command" != argivo::* ]] || return 1
+    [[ "${_ARGIVO_HIDDEN[$command]:-false}" != "true" ]] || return 1
+}
+
+# Get the options associated with a command, sorted by their CLI name
+function _argivo::get_command_options() {
+    local command="$1"
+    local option
+
+    for option in "${!_ARGIVO_OPTIONS[@]}"; do
+        [[ "${_ARGIVO_OPTIONS[$option]}" == "$command" ]] || continue
+        printf '%s\n' "$option"
+    done | sort
+}
+
+# Convert an option function name into its public CLI name
+function _argivo::get_option_cli_name() {
+    printf '%s\n' "${1//_/-}"
+}
+
+# Resolve a command name or alias into its canonical function name
+function _argivo::resolve_command_name() {
+    local name="$1"
+
+    if [[ -n "${_ARGIVO_COMMANDS[$name]:-}" ]]; then
+        printf '%s\n' "$name"
+        return 0
+    fi
+
+    if [[ -n "${_ARGIVO_ALIASES[$name]:-}" &&
+          -n "${_ARGIVO_COMMANDS[${_ARGIVO_ALIASES[$name]}]:-}" ]]; then
+        printf '%s\n' "${_ARGIVO_ALIASES[$name]}"
+        return 0
+    fi
+
+    return 1
 }
 
 # Get the alias of a given function, if it exists
@@ -360,14 +426,19 @@ function _argivo::get_exclusions() {
     local function_name
     local exclusion
 
-    # Collect exclusion groups in a set to remove duplicates across functions
+    # Count public commands in each exclusion group
     for function_name in "${!_ARGIVO_EXCLUSIONS[@]}"; do
+        _argivo::is_public_command "$function_name" || continue
+
         for exclusion in ${_ARGIVO_EXCLUSIONS[$function_name]}; do
-            exclusions["$exclusion"]=1
+            exclusions["$exclusion"]=$((${exclusions[$exclusion]:-0} + 1))
         done
     done
 
-    printf '%s\n' "${!exclusions[@]}" | sort
+    # Groups with fewer than two public commands have no user-facing conflict
+    for exclusion in "${!exclusions[@]}"; do
+        ((exclusions[$exclusion] > 1)) && printf '%s\n' "$exclusion"
+    done | sort
 }
 
 # Get the commands that define requirements
@@ -375,10 +446,18 @@ function _argivo::get_requires() {
     local -A requires=()
 
     local function_name
+    local required
 
-    # Collect commands that declare at least one requirement
+    # Collect public commands that declare at least one public requirement
     for function_name in "${!_ARGIVO_REQUIRES[@]}"; do
-        requires["$function_name"]=1
+        _argivo::is_public_command "$function_name" || continue
+
+        for required in ${_ARGIVO_REQUIRES[$function_name]}; do
+            if _argivo::is_public_command "$required"; then
+                requires["$function_name"]=1
+                break
+            fi
+        done
     done
 
     printf '%s\n' "${!requires[@]}" | sort

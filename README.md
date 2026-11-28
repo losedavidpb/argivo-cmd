@@ -7,6 +7,7 @@ Argivo turns Bash functions into documented command-line commands through a simp
 ## Features
 
 * Function-based commands
+* Command-specific options
 * Declarative command metadata
 * Built-in standard library
 * Self-documenting scripts
@@ -16,6 +17,8 @@ Argivo turns Bash functions into documented command-line commands through a simp
 ```bash
 #!/usr/bin/env argivo
 
+greeting_suffix="!"
+
 # @desc Greet current user.
 function main() {
     hello "$USER"
@@ -23,12 +26,20 @@ function main() {
 
 # @desc Print a greeting message for a user.
 # @param name Name of the user to greet.
+# @alias hi
 function hello() {
     if (($# == 0)); then
-        echo "Hello, world!"
+        echo "Hello, world${greeting_suffix}"
     else
-        echo "Hello, $1"
+        echo "Hello, $1${greeting_suffix}"
     fi
+}
+
+# @option hello
+# @alias e
+# @desc Use an enthusiastic greeting.
+function enthusiastic() {
+    greeting_suffix="!!!"
 }
 ```
 
@@ -36,7 +47,9 @@ Once the script is executable, it can be used directly as a command:
 
 ```bash
 ./hello.avo
-./hello.avo --hello David
+./hello.avo hello David
+./hello.avo hi David --enthusiastic
+./hello.avo hello David -e
 ./hello.avo --help
 ```
 

@@ -25,6 +25,7 @@ _ARGIVO_REGEX_DIRECTIVE_VALUE="^([a-zA-Z_][a-zA-Z0-9_-]*)=([^[:space:]]+)$"
 
 # Annotations
 _ARGIVO_REGEX_HIDDEN="^[[:space:]]*#[[:space:]]*@hidden[[:space:]]*$"
+_ARGIVO_REGEX_OPTION="^[[:space:]]*#[[:space:]]*@option[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*$"
 _ARGIVO_REGEX_DESC="^[[:space:]]*#[[:space:]]*@desc[[:space:]]+(.*)$"
 _ARGIVO_REGEX_PARAM="^[[:space:]]*#[[:space:]]*@param[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)([[:space:]]+.*)?$"
 _ARGIVO_REGEX_EXAMPLE="^[[:space:]]*#[[:space:]]*@example[[:space:]]+(.*)$"

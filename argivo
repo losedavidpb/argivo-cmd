@@ -150,17 +150,20 @@ fi
 # shellcheck source=/dev/null
 source "$_script"
 
-# Temporal variables to save commands, arguments
-# and exclusions before executing the script
+# Temporary variables used to build the complete execution plan
 declare -A _executed_exclusions=()
 declare -a _planned_commands=()
 declare -a _planned_argc=()
 declare -a _planned_args=()
+declare -a _planned_option_count=()
+declare -a _planned_options=()
+declare -a _planned_option_argc=()
+declare -a _planned_option_args=()
 
 # If no command is provided, execute main if it exists
 if (($# == 0)); then
     if declare -F main >/dev/null; then
-        set -- --main
+        set -- main
     else
         echo "error: no command provided"
         exit 1
@@ -170,62 +173,39 @@ fi
 # Process the command-line arguments to determine
 # which command to execute
 while (($# > 0)); do
-    # If the first argument is not a command,
-    # treat it as arguments for main
-    if [[ ! "$1" =~ ^- ]]; then
-        if declare -F main >/dev/null; then
-            _cmd="main"
-        else
-            echo "error: unexpected argument: $1"
-            exit 1
-        fi
-    else
-
-        # Commands must be specified with a leading "-" or "--"
-        if [[ ! "$1" =~ ^--?[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
-            echo "error: invalid command syntax: $1"
-            exit 1
-        fi
-
-        # Raw command to be executed
-        _raw_cmd="$1"
+    # Built-in help option for user-defined commands
+    if [[ "$1" == "--help" || "$1" == "-h" ]]; then
         shift
 
-        # Command is specified with "--", so we remove the
-        # leading dashes to get the command name
-        if [[ "$_raw_cmd" == --* ]]; then
-            _cmd="${_raw_cmd#--}"
+        # shellcheck source=/dev/null
+        source "$_argivo_private_lib/helper.bash"
 
-            # Built-in help command for user-defined commands
-            if [[ "$_cmd" == "help" ]]; then
-                # shellcheck source=/dev/null
-                source "$_argivo_private_lib/helper.bash"
+        _argivo::help_script "$@" || exit 1
+        exit 0
+    fi
 
-                _argivo::help_script "$@" || exit 1
-                exit 0
-            fi
-
-        # Command is specified with "-", so we treat it as an alias
-        # in case it matches one of the defined aliases
-        elif [[ "$_raw_cmd" == -* ]]; then
-            _alias_name="${_raw_cmd#-}"
-
-            # Built-in help command for user-defined commands
-            if [[ "$_alias_name" == "h" ]]; then
-                # shellcheck source=/dev/null
-                source "$_argivo_private_lib/helper.bash"
-
-                _argivo::help_script "$@" || exit 1
-                exit 0
-            fi
-
-            if [[ -n "${_ARGIVO_ALIASES[$_alias_name]:-}" ]]; then
-                _cmd="${_ARGIVO_ALIASES[$_alias_name]}"
-            else
-                echo "error: unknown command alias: $_alias_name"
-                exit 1
-            fi
+    # Options require a preceding command
+    if [[ "$1" == -* ]]; then
+        if [[ "$1" == "-" || "$1" == "--" ]]; then
+            echo "error: option name is missing"
+        else
+            _option_name="${1#--}"
+            _option_name="${_option_name#-}"
+            echo "error: option requires a command: $_option_name"
         fi
+
+        exit 1
+    fi
+
+    # Commands and their aliases do not use a prefix
+    if _cmd="$(_argivo::resolve_command_name "$1")"; then
+        shift
+    elif declare -F main >/dev/null; then
+        # Unrecognised bare arguments belong to main when it exists
+        _cmd="main"
+    else
+        echo "error: unknown command: $1"
+        exit 1
     fi
 
     # Check that the command exists
@@ -266,7 +246,26 @@ while (($# > 0)); do
         _default="${_ARGIVO_PARAM_DEFAULTS[$_key]:-}"
         _optional="${_ARGIVO_PARAM_OPTIONAL[$_key]:-false}"
 
-        if (($# == 0)); then
+        # Help applies to the active command regardless of its position
+        if (($# > 0)) && [[ "$1" == "--help" || "$1" == "-h" ]]; then
+            # shellcheck disable=SC1091
+            source "$_argivo_private_lib/helper.bash"
+            _argivo::help_cmd "$(basename "$_script")" "$_cmd" || exit 1
+            exit 0
+        fi
+
+        if (($# > 0)) && [[ "$1" == "--" ]]; then
+            echo "error: option name is missing"
+            exit 1
+        fi
+
+        _next_is_command=false
+        if (($# > 0)) && [[ "$1" != -* ]] && _argivo::resolve_command_name "$1" >/dev/null; then
+            _next_is_command=true
+        fi
+
+        # A recognised command or option token marks the end of the current arguments
+        if (($# == 0)) || [[ "$1" == -* ]] || $_next_is_command; then
             if [[ -n "$_default" ]]; then
                 _cmd_args+=("$_default")
                 continue
@@ -289,6 +288,14 @@ while (($# > 0)); do
         shift
     done
 
+    # Help also applies after every command argument has been collected
+    if (($# > 0)) && [[ "$1" == "--help" || "$1" == "-h" ]]; then
+        # shellcheck disable=SC1091
+        source "$_argivo_private_lib/helper.bash"
+        _argivo::help_cmd "$(basename "$_script")" "$_cmd" || exit 1
+        exit 0
+    fi
+
     # Check parameter types
     for ((i = 0; i < ${#_cmd_args[@]}; i++)); do
         _param="${_params[$i]}"
@@ -305,22 +312,153 @@ while (($# > 0)); do
         fi
     done
 
-    # Check exclusion groups
-    for _group in ${_ARGIVO_EXCLUSIONS[$_cmd]:-}; do
-        if [[ -n "${_executed_exclusions[$_group]:-}" ]]; then
-            echo "error: exclusion group conflict: $_group"
+    _current_options=()
+    _current_option_argc=()
+    _current_option_args=()
+    declare -A _current_option_names=()
+    declare -A _current_option_exclusions=()
+
+    # Options belong to the command occurrence that immediately precedes them
+    while (($# > 0)) && [[ "$1" == -* ]]; do
+        _raw_option="$1"
+
+        if [[ "$_raw_option" == "--help" || "$_raw_option" == "-h" ]]; then
+            # shellcheck disable=SC1091
+            source "$_argivo_private_lib/helper.bash"
+            _argivo::help_cmd "$(basename "$_script")" "$_cmd" || exit 1
+            exit 0
+        fi
+
+        if [[ "$_raw_option" == "--" || "$_raw_option" == "-" ]]; then
+            echo "error: option name is missing"
             exit 1
         fi
 
-        _executed_exclusions["$_group"]=1
+        if [[ "$_raw_option" == --* ]]; then
+            _option_cli_name="${_raw_option#--}"
+
+            if [[ ! "$_option_cli_name" =~ ^[a-zA-Z][a-zA-Z0-9-]*$ ]]; then
+                echo "error: invalid option syntax: $_raw_option"
+                exit 1
+            fi
+
+            _option_name="${_option_cli_name//-/_}"
+        else
+            _option_cli_name="${_raw_option#-}"
+
+            if [[ ! "$_option_cli_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
+                echo "error: invalid option alias syntax: $_raw_option"
+                exit 1
+            fi
+
+            _option_name="${_ARGIVO_ALIASES[$_option_cli_name]:-}"
+        fi
+
+        shift
+
+        if ! _argivo::is_public_command "$_cmd" ||
+           [[ -z "${_ARGIVO_OPTIONS[$_option_name]:-}" || "${_ARGIVO_OPTIONS[$_option_name]}" != "$_cmd" ]] ||
+           ! declare -F "$_option_name" >/dev/null; then
+            echo "error: unknown option for command '$_cmd': $_option_cli_name"
+            exit 1
+        fi
+
+        if [[ -n "${_current_option_names[$_option_name]:-}" ]]; then
+            echo "error: duplicate option for command '$_cmd': $_option_cli_name"
+            exit 1
+        fi
+
+        _current_option_names["$_option_name"]=1
+        _option_params=()
+        _option_param_count=0
+
+        if [[ -n "${_ARGIVO_PARAMS[$_option_name]:-}" ]]; then
+            read -r -a _option_params <<< "${_ARGIVO_PARAMS[$_option_name]}"
+            _option_param_count="${#_option_params[@]}"
+        fi
+
+        _option_args=()
+
+        for ((i = 0; i < _option_param_count; i++)); do
+            _param="${_option_params[$i]}"
+            _key="$_option_name:$_param"
+            _default="${_ARGIVO_PARAM_DEFAULTS[$_key]:-}"
+            _optional="${_ARGIVO_PARAM_OPTIONAL[$_key]:-false}"
+
+            if (($# > 0)) && [[ "$1" == "--help" || "$1" == "-h" ]]; then
+                # shellcheck disable=SC1091
+                source "$_argivo_private_lib/helper.bash"
+                _argivo::help_cmd "$(basename "$_script")" "$_cmd" || exit 1
+                exit 0
+            fi
+
+            if (($# > 0)) && [[ "$1" == "--" ]]; then
+                echo "error: option name is missing"
+                exit 1
+            fi
+
+            _next_is_command=false
+            if (($# > 0)) && [[ "$1" != -* ]] && _argivo::resolve_command_name "$1" >/dev/null; then
+                _next_is_command=true
+            fi
+
+            if (($# == 0)) || [[ "$1" == -* ]] || $_next_is_command; then
+                if [[ -n "$_default" ]]; then
+                    _option_args+=("$_default")
+                    continue
+                fi
+
+                if [[ "$_optional" == "true" ]]; then
+                    _option_args+=("")
+                    continue
+                fi
+
+                echo "error: missing arguments for option: $_option_cli_name"
+                exit 1
+            fi
+
+            _option_args+=("$1")
+            shift
+        done
+
+        for ((i = 0; i < ${#_option_args[@]}; i++)); do
+            _param="${_option_params[$i]}"
+            _value="${_option_args[$i]}"
+            _type="${_ARGIVO_PARAM_TYPES["$_option_name:$_param"]:-}"
+
+            [[ -z "$_type" || -z "$_value" ]] && continue
+
+            if ! "argivo::is_${_type}" "$_value"; then
+                echo "error: parameter '$_param' must be a valid $_type"
+                exit 1
+            fi
+        done
+
+        for _group in ${_ARGIVO_EXCLUSIONS[$_option_name]:-}; do
+            if [[ -n "${_current_option_exclusions[$_group]:-}" ]]; then
+                echo "error: option exclusion group conflict for command '$_cmd': $_group"
+                exit 1
+            fi
+
+            _current_option_exclusions["$_group"]=1
+        done
+
+        _current_options+=("$_option_name")
+        _current_option_argc+=("${#_option_args[@]}")
+        _current_option_args+=("${_option_args[@]}")
     done
 
     _planned_commands+=("$_cmd")
     _planned_argc+=("${#_cmd_args[@]}")
+    _planned_option_count+=("${#_current_options[@]}")
 
     for _arg in "${_cmd_args[@]}"; do
         _planned_args+=("$_arg")
     done
+
+    _planned_options+=("${_current_options[@]}")
+    _planned_option_argc+=("${_current_option_argc[@]}")
+    _planned_option_args+=("${_current_option_args[@]}")
 
     # If the command is "main", check if there are
     # any unexpected arguments
@@ -364,8 +502,58 @@ for ((i = 0; i < ${#_planned_commands[@]}; i++)); do
 
         # Required command was not explicitly provided
         else
+            _required_args=()
+            _missing_params=()
+
+            # Automatic requirements can only infer default and optional
+            # parameter values. Commands with mandatory parameters must be
+            # provided explicitly by the user.
+            for _param in ${_ARGIVO_PARAMS[$_required]:-}; do
+                _key="$_required:$_param"
+                _default="${_ARGIVO_PARAM_DEFAULTS[$_key]:-}"
+                _optional="${_ARGIVO_PARAM_OPTIONAL[$_key]:-false}"
+
+                if [[ -n "$_default" ]]; then
+                    _required_args+=("$_default")
+                elif [[ "$_optional" == "true" ]]; then
+                    _required_args+=("")
+                else
+                    _missing_params+=("$_param")
+                fi
+            done
+
+            # Required command has mandatory parameters that cannot be inferred
+            if ((${#_missing_params[@]} > 0)); then
+                printf -v _missing_params_text '%s, ' "${_missing_params[@]}"
+                _missing_params_text="${_missing_params_text%, }"
+
+                if [[ "${_ARGIVO_HIDDEN[$_required]:-false}" == "true" ]]; then
+                    echo "error: hidden command '$_required' required by '$_cmd' has mandatory parameters: $_missing_params_text"
+                elif [[ "$_required" == _* || "$_required" == argivo::* ]]; then
+                    echo "error: private command '$_required' required by '$_cmd' has mandatory parameters: $_missing_params_text"
+                else
+                    echo "error: command '$_cmd' requires '$_required' to be provided explicitly with parameters: $_missing_params_text"
+                fi
+
+                exit 1
+            fi
+
+            # Find where the dependent command's arguments begin so inferred
+            # arguments remain aligned with the inserted required command.
+            _arg_offset=0
+
+            for ((j = 0; j < i; j++)); do
+                _arg_offset=$((_arg_offset + _planned_argc[j]))
+            done
+
             _planned_commands=("${_planned_commands[@]:0:i}" "$_required" "${_planned_commands[@]:i}")
-            _planned_argc=("${_planned_argc[@]:0:i}" "0" "${_planned_argc[@]:i}")
+            _planned_argc=("${_planned_argc[@]:0:i}" "${#_required_args[@]}" "${_planned_argc[@]:i}")
+            _planned_option_count=("${_planned_option_count[@]:0:i}" "0" "${_planned_option_count[@]:i}")
+            _planned_args=(
+                "${_planned_args[@]:0:_arg_offset}"
+                "${_required_args[@]}"
+                "${_planned_args[@]:_arg_offset}"
+            )
 
             _explicit_commands["$_required"]=1
 
@@ -375,18 +563,49 @@ for ((i = 0; i < ${#_planned_commands[@]}; i++)); do
     done
 done
 
+# Validate exclusion groups against the complete execution plan
+for _cmd in "${_planned_commands[@]}"; do
+    for _group in ${_ARGIVO_EXCLUSIONS[$_cmd]:-}; do
+        if [[ -n "${_executed_exclusions[$_group]:-}" ]]; then
+            echo "error: exclusion group conflict: $_group"
+            exit 1
+        fi
+
+        _executed_exclusions["$_group"]=1
+    done
+done
+
 _arg_index=0
+_option_index=0
+_option_arg_index=0
 
 # Execute the commands with its arguments
 for ((i = 0; i < ${#_planned_commands[@]}; i++)); do
     _cmd="${_planned_commands[$i]}"
     _argc="${_planned_argc[$i]}"
+    _option_count="${_planned_option_count[$i]}"
 
     _cmd_args=()
 
     for ((j = 0; j < _argc; j++)); do
         _cmd_args+=("${_planned_args[$_arg_index]}")
         ((_arg_index += 1))
+    done
+
+    # Execute option handlers in CLI order before their parent command
+    for ((j = 0; j < _option_count; j++)); do
+        _option_name="${_planned_options[$_option_index]}"
+        _option_argc="${_planned_option_argc[$_option_index]}"
+        _option_args=()
+
+        for ((k = 0; k < _option_argc; k++)); do
+            _option_args+=("${_planned_option_args[$_option_arg_index]}")
+            ((_option_arg_index += 1))
+        done
+
+        "$_option_name" "${_option_args[@]}"
+
+        ((_option_index += 1))
     done
 
     "$_cmd" "${_cmd_args[@]}"

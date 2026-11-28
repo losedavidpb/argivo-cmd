@@ -39,7 +39,7 @@ function _argivo::help_script() {
 
     # If a specific command is provided, show help for that command
     if [[ -n "${1:-}" ]]; then
-        _argivo::help_cmd "$script_name" "$1"
+        _argivo::help_cmd "$script_name" "$1" || return 1
         return 0
     fi
 
@@ -83,9 +83,11 @@ function _argivo::help_script() {
 
             # Prepares commands for current group
             for function_name in "${!_ARGIVO_EXCLUSIONS[@]}"; do
+                _argivo::is_public_command "$function_name" || continue
+
                 for function_group in ${_ARGIVO_EXCLUSIONS[$function_name]}; do
                     if [[ "$function_group" == "$group" ]]; then
-                        grouped_commands+=("--$function_name")
+                        grouped_commands+=("$function_name")
                     fi
                 done
             done
@@ -106,10 +108,11 @@ function _argivo::help_script() {
 
             # Prepares required commands for current function
             for required in ${_ARGIVO_REQUIRES[$command]}; do
-                requirements+=("--$required")
+                _argivo::is_public_command "$required" || continue
+                requirements+=("$required")
             done
 
-            printf "  %-20s %s\n" "--$command" "${requirements[*]}"
+            printf "  %-20s %s\n" "$command" "${requirements[*]}"
         done <<< "$requirement_list"
     fi
 }
@@ -119,9 +122,10 @@ function _argivo::help_cmd() {
     local script_name="$1"
     local command="$2"
 
-    # Resolve aliases to their real function names
-    if [[ -n "${_ARGIVO_ALIASES[$command]:-}" ]]; then
-        command="${_ARGIVO_ALIASES[$command]}"
+    # Resolve command aliases to their real function names
+    local resolved_command
+    if resolved_command="$(_argivo::resolve_command_name "$command")"; then
+        command="$resolved_command"
     fi
 
     # Check that the command exists
@@ -214,6 +218,57 @@ function _argivo::print_help() {
         done
     fi
 
+    # Show options associated with this command
+    local option_list
+    option_list="$(_argivo::get_command_options "$command")"
+
+    if [[ -n "$option_list" ]]; then
+        echo
+        echo "Options:"
+
+        local option
+        while read -r option; do
+            [[ -z "$option" ]] && continue
+
+            printf "  %-20s %s\n" \
+                "$(_argivo::option_usage "$option")" \
+                "${_ARGIVO_DESCRIPTIONS[$option]:-No description}"
+
+            local param
+            for param in ${_ARGIVO_PARAMS[$option]:-}; do
+                local key="$option:$param"
+                local meta=""
+                local type="${_ARGIVO_PARAM_TYPES[$key]:-}"
+
+                [[ -n "$type" ]] && meta="type=$type"
+
+                if [[ -n "${_ARGIVO_PARAM_DEFAULTS[$key]:-}" ]]; then
+                    meta="${meta:+$meta, }default=${_ARGIVO_PARAM_DEFAULTS[$key]}"
+                fi
+
+                if [[ "${_ARGIVO_PARAM_OPTIONAL[$key]:-false}" == "true" ]]; then
+                    meta="${meta:+$meta, }optional"
+                fi
+
+                printf "    %-18s %s%s\n" \
+                    "$param" \
+                    "${_ARGIVO_PARAM_DESCRIPTIONS[$key]:-}" \
+                    "${meta:+ [$meta]}"
+            done
+
+            if [[ -n "${_ARGIVO_EXAMPLES[$option]:-}" ]]; then
+                while IFS= read -r example; do
+                    [[ -z "$example" ]] && continue
+                    printf "    Example: --%s %s\n" \
+                        "$(_argivo::get_option_cli_name "$option")" \
+                        "$example"
+                done <<< "${_ARGIVO_EXAMPLES[$option]}"
+            fi
+        done <<< "$option_list"
+
+        _argivo::print_option_exclusions "$command"
+    fi
+
     # Show examples for the command
     if [[ -n "${_ARGIVO_EXAMPLES[$command]:-}" ]]; then
         echo
@@ -242,10 +297,8 @@ function _argivo::print_help() {
 
     # Show exclusions for the command
     if [[ -n "${_ARGIVO_EXCLUSIONS[$command]:-}" ]]; then
-        echo
-        echo "Mutually exclusive with:"
-
         local exclusion
+        local exclusions_shown=false
 
         # Include all the commands of the @excl annotation
         for exclusion in ${_ARGIVO_EXCLUSIONS[$command]}; do
@@ -254,32 +307,43 @@ function _argivo::print_help() {
 
             for function_name in "${!_ARGIVO_EXCLUSIONS[@]}"; do
                 [[ "$function_name" == "$command" ]] && continue
+                _argivo::is_public_command "$function_name" || continue
 
                 for function_group in ${_ARGIVO_EXCLUSIONS[$function_name]}; do
                     if [[ "$function_group" == "$exclusion" ]]; then
-                        commands+=("--$function_name")
+                        commands+=("$function_name")
                     fi
                 done
             done
 
-            printf "  %-15s %s\n" "@$exclusion" "${commands[*]}"
+            if ((${#commands[@]} > 0)); then
+                if ! $exclusions_shown; then
+                    echo
+                    echo "Mutually exclusive with:"
+                    exclusions_shown=true
+                fi
+
+                printf "  %-15s %s\n" "@$exclusion" "${commands[*]}"
+            fi
         done
     fi
 
     # Show required commands
     if [[ -n "${_ARGIVO_REQUIRES[$command]:-}" ]]; then
-        echo
-        echo "Must be executed after:"
-
         local commands=()
         local required
 
         # Include all the commands of the @req annotation
         for required in ${_ARGIVO_REQUIRES[$command]}; do
-            commands+=("--$required")
+            _argivo::is_public_command "$required" || continue
+            commands+=("$required")
         done
 
-        printf "  %-15s %s\n" "--$command" "${commands[*]}"
+        if ((${#commands[@]} > 0)); then
+            echo
+            echo "Must be executed after:"
+            printf "  %-15s %s\n" "$command" "${commands[*]}"
+        fi
     fi
 }
 
@@ -288,13 +352,13 @@ function _argivo::usage() {
     local command="$1"
     local alias_cmd
 
-    local usage="--$command"
+    local usage="$command"
 
     alias_cmd="$(_argivo::get_alias "$command" 2>/dev/null || true)"
 
     # Functions may not always have aliases
     if [[ -n "$alias_cmd" ]]; then
-        usage="-$alias_cmd, --$command"
+        usage="$alias_cmd, $command"
     fi
 
     local param
@@ -304,7 +368,74 @@ function _argivo::usage() {
         usage+=" [$param]"
     done
 
+    # Functions may have options that can be viewed with the --help option
+    if [[ -n "$(_argivo::get_command_options "$command")" ]]; then
+        usage+=" [OPTIONS]"
+    fi
+
     printf '%s\n' "$usage"
+}
+
+# Generate the usage string for a command option
+function _argivo::option_usage() {
+    local option="$1"
+    local alias_option
+    local usage
+    local param
+
+    usage="--$(_argivo::get_option_cli_name "$option")"
+
+    alias_option="$(_argivo::get_alias "$option" 2>/dev/null || true)"
+
+    # Functions may not always have aliases
+    if [[ -n "$alias_option" ]]; then
+        usage="-$alias_option, $usage"
+    fi
+
+    # Add parameters to the usage string if they exist
+    for param in ${_ARGIVO_PARAMS[$option]:-}; do
+        usage+=" [$param]"
+    done
+
+    printf '%s\n' "$usage"
+}
+
+# Show exclusion groups that contain at least two options of the same command
+function _argivo::print_option_exclusions() {
+    local command="$1"
+    local option
+    local group
+    local member
+    local -A group_count=()
+
+    for option in $(_argivo::get_command_options "$command"); do
+        for group in ${_ARGIVO_EXCLUSIONS[$option]:-}; do
+            group_count["$group"]=$((${group_count[$group]:-0} + 1))
+        done
+    done
+
+    local heading_shown=false
+
+    for group in $(printf '%s\n' "${!group_count[@]}" | sort); do
+        ((${group_count[$group]} >= 2)) || continue
+
+        if ! $heading_shown; then
+            echo
+            echo "Mutually exclusive options:"
+            heading_shown=true
+        fi
+
+        local -a members=()
+        for option in $(_argivo::get_command_options "$command"); do
+            for member in ${_ARGIVO_EXCLUSIONS[$option]:-}; do
+                if [[ "$member" == "$group" ]]; then
+                    members+=("--$(_argivo::get_option_cli_name "$option")")
+                fi
+            done
+        done
+
+        printf "  %-20s %s\n" "@$group" "${members[*]}"
+    done
 }
 
 # Get the length of the longest parameter description
