@@ -1,0 +1,16 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+function fail_now() {
+    printf 'before failure\n'
+    printf 'failure detail\n' >&2
+    return 23
+}
+
+function after() {
+    printf 'after\n';
+}

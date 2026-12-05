@@ -1,0 +1,23 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+# @excl environment
+function prepare() {
+    printf 'prepare\n';
+}
+# @excl environment
+function clean() {
+    printf 'clean\n';
+}
+# @excl environment
+# @req prepare
+function deploy() {
+    printf 'deploy\n';
+}
+# @req prepare clean
+function conflicted() {
+    printf 'conflicted\n';
+}

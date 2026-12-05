@@ -1,0 +1,6 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main_extra() {
+    :;
+}

@@ -1,0 +1,18 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function parent() {
+    :;
+}
+function required() {
+    :;
+}
+# @option parent
+# @req required
+function target() {
+    :;
+}
+
+function main() {
+    :;
+}

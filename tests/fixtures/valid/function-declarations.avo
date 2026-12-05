@@ -1,0 +1,25 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+function alpha {
+    :;
+}
+beta() {
+    :;
+}
+function gamma()
+{
+    :
+}
+delta()
+
+{
+    :
+}
+function epsilon()
+{ # opening brace comment
+    :
+}

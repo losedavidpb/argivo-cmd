@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @alias private_alias
+function _target() {
+    :;
+}
+
+function main() {
+    :;
+}

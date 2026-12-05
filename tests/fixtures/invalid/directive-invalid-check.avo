@@ -1,0 +1,7 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+# @argivo check=yes
+
+function main() {
+    :;
+}

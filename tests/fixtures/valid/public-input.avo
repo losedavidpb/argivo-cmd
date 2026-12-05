@@ -1,0 +1,42 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+function prompt_plain() {
+    argivo::prompt "Value";
+}
+function prompt_default() {
+    argivo::prompt "Count" natural 4;
+}
+function prompt_unknown() {
+    argivo::prompt "Value" unknown;
+}
+function prompt_bad_default() {
+    argivo::prompt "Count" natural bad;
+}
+function prompt_invalid() {
+    argivo::prompt;
+}
+function secret_plain() {
+    argivo::secret "Secret";
+}
+function secret_confirm() {
+    argivo::secret "Secret" true;
+}
+function secret_invalid() {
+    argivo::secret a b c;
+}
+function confirm_value() {
+    argivo::confirm "Continue";
+}
+function confirm_invalid() {
+    argivo::confirm;
+}
+function select_value() {
+    argivo::select alpha beta gamma;
+}
+function select_invalid() {
+    argivo::select;
+}

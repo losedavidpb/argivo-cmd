@@ -1,0 +1,26 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function date() {
+    printf '2000-01-02 03:04:05\n';
+}
+
+function main() {
+    :;
+}
+
+# @param status
+# @param message
+function stdout_log() {
+    argivo::log "$1" "$2";
+}
+
+# @param path
+# @param message
+function file_log() {
+    argivo::log INFO "$2" "$1";
+}
+
+function invalid_log() {
+    argivo::log only-one;
+}

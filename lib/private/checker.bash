@@ -70,6 +70,7 @@ function _argivo::validate_script_structure() {
     fi
 
     # The argivo shebang should be included
+    # shellcheck disable=SC2337
     if ! head -n1 "$script" | grep -qx "$_ARGIVO_REGEX_SHEBANG"; then
         echo "error: missing argivo shebang"
         return 1
@@ -108,6 +109,8 @@ function _argivo::validate_script_semantics() {
     local waiting_for_open_brace=false
     local is_function_section=false
     local brace_depth=0
+    local quote_state=""
+    local previous_quote_state=""
 
     # Flags to track possible duplications
     local -A functions=()
@@ -136,8 +139,15 @@ function _argivo::validate_script_semantics() {
             return 1
         fi
 
+        # Preserve the quote state at the beginning of the line
+        previous_quote_state="$quote_state"
+
         # Update brace depth and detect when the current function body ends
-        _argivo::update_function_section "$line" is_function_section brace_depth
+        _argivo::update_function_section "$line" \
+            is_function_section brace_depth quote_state
+
+        # Ignore declarations inside multiline quoted strings
+        [[ -n "$previous_quote_state" ]] && continue
 
         # shellcheck disable=SC2155
         local function_name="$(_argivo::get_function_name "$line")"
@@ -213,7 +223,7 @@ function _argivo::validate_script_semantics() {
                     # Check @param requirements
                     _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
                     _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_PARAM_SYNTAX" || return 1
+                    _argivo::validate_parameter_syntax "$value" || return 1
                     _argivo::register_unique_value parameters "$parameter" || return 1
                     _argivo::validate_parameter_type "$value" || return 1
                     _argivo::validate_parameter_default "$value" "$parameter" || return 1
@@ -357,6 +367,113 @@ function _argivo::validate_value_syntax() {
     fi
 
     return 0
+}
+
+# Validate parameter metadata independently of its declaration order
+function _argivo::validate_parameter_syntax() {
+    local value="$1"
+
+    # Validate the parameter name and general annotation shape
+    if ! [[ "$value" =~ $_ARGIVO_REGEX_PARAM_SYNTAX ]]; then
+        echo "error: invalid @param syntax"
+        return 1
+    fi
+
+    # Split the annotation into its name, metadata, and description tokens
+    local -a parts=()
+    read -r -a parts <<< "$value"
+
+    # Track metadata names so each property can only be declared once
+    local -A seen=()
+    local i token metadata_name
+
+    # Metadata may appear in any order before the description starts
+    for ((i = 1; i < ${#parts[@]}; i++)); do
+        token="${parts[$i]}"
+        metadata_name=""
+
+        # Check for metadata tokens and validate their syntax
+        case "$token" in
+            type=*)
+                [[ "$token" =~ $_ARGIVO_REGEX_PARAM_TYPE_TOKEN ]] || {
+                    echo "error: invalid @param syntax"
+                    return 1
+                }
+
+                metadata_name="type"
+            ;;
+
+            default=*)
+                [[ "$token" =~ $_ARGIVO_REGEX_PARAM_DEFAULT_TOKEN ]] || {
+                    echo "error: invalid @param syntax"
+                    return 1
+                }
+
+                metadata_name="default"
+            ;;
+
+            optional)
+                metadata_name="optional"
+            ;;
+
+            *=*)
+                echo "error: invalid @param syntax"
+                return 1
+            ;;
+
+            *)
+                break
+            ;;
+        esac
+
+        # Reject a property that has already appeared in this annotation
+        if [[ -n "${seen[$metadata_name]:-}" ]]; then
+            echo "error: duplicate @param metadata: $metadata_name"
+            return 1
+        fi
+
+        seen["$metadata_name"]=1
+    done
+
+    return 0
+}
+
+# Return one parameter metadata value declared before its description
+function _argivo::get_parameter_metadata() {
+    local value="$1"
+    local requested="$2"
+
+    # Split the annotation so metadata can be inspected token by token
+    local -a parts=()
+    read -r -a parts <<< "$value"
+
+    local i token
+
+    # Search only the metadata prefix; the first description token ends it
+    for ((i = 1; i < ${#parts[@]}; i++)); do
+        token="${parts[$i]}"
+
+        if [[ "$token" =~ $_ARGIVO_REGEX_PARAM_TYPE_TOKEN ]]; then
+            if [[ "$requested" == "type" ]]; then
+                printf '%s\n' "${BASH_REMATCH[1]}"
+                return 0
+            fi
+            continue
+        fi
+
+        if [[ "$token" =~ $_ARGIVO_REGEX_PARAM_DEFAULT_TOKEN ]]; then
+            if [[ "$requested" == "default" ]]; then
+                printf '%s\n' "${BASH_REMATCH[1]}"
+                return 0
+            fi
+            continue
+        fi
+
+        [[ "$token" == "optional" ]] && continue
+        break
+    done
+
+    return 1
 }
 
 # Validate an Argivo directive value
@@ -542,9 +659,10 @@ function _argivo::validate_name_not_reserved() {
 # Check that the passed parameter type is supported
 function _argivo::validate_parameter_type() {
     local value="$1"
+    local type
 
-    if [[ "$value" =~ $_ARGIVO_REGEX_PARAM_TYPE ]]; then
-        local type="${BASH_REMATCH[1]}"
+    # Validate the declared type when the annotation provides one
+    if type="$(_argivo::get_parameter_metadata "$value" type)"; then
         local validator="argivo::is_$type"
 
         # There must be a public function associated
@@ -562,12 +680,13 @@ function _argivo::validate_parameter_type() {
 function _argivo::validate_parameter_default() {
     local value="$1"
     local parameter="$2"
+    local default
 
-    if [[ "$value" =~ $_ARGIVO_REGEX_PARAM_DEFAULT ]]; then
-        local default="${BASH_REMATCH[1]}"
+    # Defaults require a declared type and must satisfy its validator
+    if default="$(_argivo::get_parameter_metadata "$value" default)"; then
+        local type
 
-        if [[ "$value" =~ $_ARGIVO_REGEX_PARAM_TYPE ]]; then
-            local type="${BASH_REMATCH[1]}"
+        if type="$(_argivo::get_parameter_metadata "$value" type)"; then
             local validator="argivo::is_$type"
 
             # The default value must be valid for the
@@ -576,6 +695,9 @@ function _argivo::validate_parameter_default() {
                 echo "error: invalid default value '$default' for parameter '$parameter'"
                 return 1
             fi
+        else
+            echo "error: default value '$default' declared without a parameter type for '$parameter'"
+            return 1
         fi
     fi
 

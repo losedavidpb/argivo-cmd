@@ -1,0 +1,23 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :
+}
+
+# @param p1 type=text default=one optional First parameter.
+# @param p2 type=text optional default=two Second parameter.
+# @param p3 default=three type=text optional Third parameter.
+# @param p4 default=four optional type=text Fourth parameter.
+# @param p5 optional type=text default=five Fifth parameter.
+# @param p6 optional default=six type=text Sixth parameter.
+function inspect() {
+    printf 'inspect:%s:%s:%s:%s:%s:%s\n' "$@"
+}
+
+# @option inspect
+# @param q1 optional default=seven type=text Seventh parameter.
+# @param q2 default=eight type=text optional Eighth parameter.
+function configure() {
+    printf 'configure:%s:%s\n' "$@"
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+OPTION_VALUE=none
+
+function main() {
+    :;
+}
+function parent() {
+    printf 'parent:%s\n' "$OPTION_VALUE"; OPTION_VALUE=none;
+}
+
+# @option parent
+# @param value
+function set_value() {
+    OPTION_VALUE="$1"; printf 'option:%s\n' "$1";
+}

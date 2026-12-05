@@ -1,0 +1,59 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+function base() {
+    printf 'base\n';
+}
+
+# @param value type=text default=default
+function defaulted() {
+    printf 'defaulted:%s\n' "$1";
+}
+
+# @param value optional
+function optional() {
+    printf 'optional:<%s>\n' "$1";
+}
+
+# @param value
+function mandatory() {
+    printf 'mandatory:%s\n' "$1";
+}
+
+# @req base
+function middle() {
+    printf 'middle\n';
+}
+
+# @req middle
+# @alias t
+function top() {
+    printf 'top\n';
+}
+
+# @option top
+function announce() {
+    printf 'announce\n';
+}
+
+# @req base defaulted optional
+function multiple() {
+    printf 'multiple\n';
+}
+
+# @req mandatory
+function needs_mandatory() {
+    printf 'needs-mandatory\n';
+}
+
+function failing_base() {
+    printf 'failing-base\n'; return 9;
+}
+
+# @req failing_base
+function needs_failure() {
+    printf 'needs-failure\n';
+}

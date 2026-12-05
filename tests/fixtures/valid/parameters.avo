@@ -1,0 +1,28 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+# @param value
+function required() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1";
+}
+
+# @param value type=text default=fallback
+function defaulted() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1";
+}
+
+# @param value optional
+function optional() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1";
+}
+
+# @param first
+# @param second type=text default=middle
+# @param third optional
+function mixed() {
+    printf 'argc=%d first=<%s> second=<%s> third=<%s>\n' "$#" "$1" "$2" "$3";
+}

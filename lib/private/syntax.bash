@@ -17,7 +17,7 @@ _ARGIVO_REGEX_SHEBANG="^#!/usr/bin/env argivo$"
 # Function declarations
 _ARGIVO_REGEX_FUNCTION_1="^[[:space:]]*function[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*(\(\))?([[:space:]]*\{)?[[:space:]]*$"
 _ARGIVO_REGEX_FUNCTION_2="^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\(\)([[:space:]]*\{)?[[:space:]]*$"
-_ARGIVO_REGEX_MAIN="^[[:space:]]*(function[[:space:]]+)?main[[:space:]]*(\(\))?"
+_ARGIVO_REGEX_MAIN="^[[:space:]]*(function[[:space:]]+)?main[[:space:]]*(\(\))?[[:space:]]*(\{|$)"
 
 # Directives
 _ARGIVO_REGEX_DIRECTIVE="^[[:space:]]*#[[:space:]]*@argivo[[:space:]]+([a-zA-Z_][a-zA-Z0-9_-]*)=(.*)$"
@@ -34,9 +34,9 @@ _ARGIVO_REGEX_EXCL="^[[:space:]]*#[[:space:]]*@excl[[:space:]]+([a-zA-Z_][a-zA-Z
 _ARGIVO_REGEX_REQ="^[[:space:]]*#[[:space:]]*@req[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+[a-zA-Z_][a-zA-Z0-9_]*)*)[[:space:]]*$"
 
 # Parameter metadata
-_ARGIVO_REGEX_PARAM_SYNTAX="^[a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+type=[a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+default=[^[:space:]]+)?)?([[:space:]]+optional)?([[:space:]]+.+)?$"
-_ARGIVO_REGEX_PARAM_TYPE="[[:space:]]type=([^[:space:]]+)"
-_ARGIVO_REGEX_PARAM_DEFAULT="[[:space:]]default=([^[:space:]]+)"
+_ARGIVO_REGEX_PARAM_SYNTAX="^[a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+.*)?$"
+_ARGIVO_REGEX_PARAM_TYPE_TOKEN="^type=([a-zA-Z_][a-zA-Z0-9_]*)$"
+_ARGIVO_REGEX_PARAM_DEFAULT_TOKEN="^default=([^[:space:]]+)$"
 
 # Generic values
 _ARGIVO_REGEX_IDENTIFIER="^[a-zA-Z_][a-zA-Z0-9_]*$"

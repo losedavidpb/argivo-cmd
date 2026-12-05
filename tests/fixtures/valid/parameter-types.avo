@@ -1,0 +1,46 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+# @param value type=text
+function text() {
+    printf '%s\n' "$1";
+}
+# @param value type=number
+function number() {
+    printf '%s\n' "$1";
+}
+# @param value type=natural
+function natural() {
+    printf '%s\n' "$1";
+}
+# @param value type=integer
+function integer() {
+    printf '%s\n' "$1";
+}
+# @param value type=float
+function float() {
+    printf '%s\n' "$1";
+}
+# @param value type=boolean
+function boolean() {
+    printf '%s\n' "$1";
+}
+# @param value type=path
+function path() {
+    printf '%s\n' "$1";
+}
+# @param value type=file
+function file() {
+    printf '%s\n' "$1";
+}
+# @param value type=directory
+function directory() {
+    printf '%s\n' "$1";
+}
+# @param value type=command
+function command_value() {
+    printf '%s\n' "$1";
+}

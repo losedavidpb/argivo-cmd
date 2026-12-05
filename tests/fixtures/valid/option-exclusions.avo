@@ -1,0 +1,38 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+function first() {
+    printf 'first\n';
+}
+function second() {
+    printf 'second\n';
+}
+
+# @option first
+# @excl mode
+function fast() {
+    printf 'fast\n';
+}
+# @option first
+# @excl mode
+function safe() {
+    printf 'safe\n';
+}
+# @option first
+function verbose() {
+    printf 'verbose\n';
+}
+
+# @option second
+# @excl mode
+function local_mode() {
+    printf 'local\n';
+}
+# @option second
+# @excl mode
+function remote() {
+    printf 'remote\n';
+}

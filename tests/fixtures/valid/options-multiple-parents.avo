@@ -1,0 +1,36 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+function first_parent() {
+    printf 'first\n';
+}
+function second_parent() {
+    printf 'second\n';
+}
+
+# @option first_parent
+# @excl shared
+function first_one() {
+    printf 'first-one\n';
+}
+
+# @option first_parent
+# @excl shared
+function first_two() {
+    printf 'first-two\n';
+}
+
+# @option second_parent
+# @excl shared
+function second_one() {
+    printf 'second-one\n';
+}
+
+# @option second_parent
+# @excl shared
+function second_two() {
+    printf 'second-two\n';
+}

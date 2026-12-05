@@ -1,0 +1,38 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    printf 'main\n';
+}
+
+function succeed() {
+    printf 'success\n';
+}
+
+function fail_command() {
+    printf 'failure stdout\n'
+    printf 'failure stderr\n' >&2
+    return 7
+}
+
+function streams() {
+    printf 'out one\nout two\n'
+    printf 'err one\nerr two\n' >&2
+}
+
+function working_directory() {
+    pwd;
+}
+
+function set_state() {
+    ARGIVO_FIXTURE_STATE=changed;
+}
+
+function show_state() {
+    printf '%s\n' "${ARGIVO_FIXTURE_STATE:-unset}";
+}
+
+# @param path
+function create_file() {
+    printf 'created\n' >"$1";
+}

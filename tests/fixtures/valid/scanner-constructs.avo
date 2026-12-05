@@ -1,0 +1,21 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    local value="${1:-{default}}"
+    local single='{ # @hidden }'
+    local double="{ # @param fake }"
+    local escaped="quote: \" }"
+    local -a values=("{a}" "b")
+    { printf '%s' "$value" >/dev/null; }
+    case "$single" in
+        *'{'*) : ;;
+    esac
+    printf '%s' "$(printf '{nested}')" >/dev/null
+    # } # @alias fake
+}
+
+# @desc Scanner still associates this annotation.
+function after_scanner() {
+    :;
+}

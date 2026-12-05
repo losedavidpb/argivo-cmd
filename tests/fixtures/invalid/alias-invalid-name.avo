@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @alias bad-name
+function target() {
+    :;
+}
+
+function main() {
+    :;
+}

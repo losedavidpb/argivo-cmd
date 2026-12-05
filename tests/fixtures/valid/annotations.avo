@@ -1,0 +1,44 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+# @argivo check=true
+# @argivo version=3.0.0
+
+# @desc Main description.
+# @param value type=text default=sample optional Main value.
+# @example annotations.avo
+# @example annotations.avo value
+function main() {
+    :;
+}
+
+# @desc Public command.
+# @param required Required value.
+# @param count type=natural default=2 optional Count.
+# @alias pub
+# @excl group_a group_b
+# @req prerequisite
+# @example annotations.avo public value
+function public() {
+    :;
+}
+
+# @hidden
+# @desc Hidden requirement.
+function prerequisite() {
+    :;
+}
+
+# @desc Private helper.
+function _private() {
+    :;
+}
+
+# @option public
+# @alias f
+# @desc Flag option.
+# @param mode type=text default=fast optional Mode.
+# @excl option_group
+# @example --flag fast
+function flag() {
+    :;
+}

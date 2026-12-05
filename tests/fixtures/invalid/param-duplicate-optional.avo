@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @param value optional optional
+function target() {
+    :
+}
+
+function main() {
+    :
+}

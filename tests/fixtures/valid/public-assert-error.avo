@@ -1,0 +1,35 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+function assert_success() {
+    argivo::assert unused true; printf 'continued\n';
+}
+function assert_failure() {
+    argivo::assert "assert failed" false;
+}
+# @param value
+function assert_forwarding() {
+    argivo::assert "forwarding failed" test "$1" = expected;
+}
+function assert_invalid() {
+    argivo::assert;
+}
+# @param first
+# @param second optional
+function show_error() {
+    argivo::show_error "$1" "$2";
+}
+function show_error_invalid() {
+    argivo::show_error;
+}
+# @param first
+# @param second optional
+function fatal_error() {
+    argivo::error "$1" "$2";
+}
+function fatal_error_invalid() {
+    argivo::error;
+}

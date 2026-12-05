@@ -1,0 +1,62 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @desc Help fixture main description.
+# @param input type=text default=default optional Input value.
+# @example help.avo
+# @example help.avo input
+function main() {
+    :;
+}
+
+# @desc Deploy the application.
+# @param environment Deployment environment.
+# @param count type=natural default=2 optional Number of copies.
+# @alias d
+# @excl action
+# @req prepare _internal
+# @example help.avo deploy production
+function deploy() {
+    :;
+}
+
+# @desc Prepare files.
+# @excl action
+function prepare() {
+    :;
+}
+
+function undocumented() {
+    :;
+}
+
+# @hidden
+function concealed() {
+    :;
+}
+
+function _internal() {
+    :;
+}
+
+# @option deploy
+# @alias f
+# @desc Force deployment.
+# @excl mode
+function force() {
+    :;
+}
+
+# @option deploy
+# @desc Dry run.
+# @excl mode
+function dry_run() {
+    :;
+}
+
+# @option deploy
+# @param file type=file Configuration file.
+# @example --config config.ini
+function config() {
+    :;
+}

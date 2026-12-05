@@ -1,0 +1,21 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+# @excl colour
+function red() {
+    printf 'red\n';
+}
+# @excl colour warm
+function blue() {
+    printf 'blue\n';
+}
+# @excl warm
+function orange() {
+    printf 'orange\n';
+}
+function neutral() {
+    printf 'neutral\n';
+}

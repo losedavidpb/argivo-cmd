@@ -1,0 +1,28 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function _trace() {
+    printf '%s\n' "$1" >>"$TEST_TMPDIR/trace";
+}
+
+function main() {
+    _trace main;
+}
+
+# @param value type=text default=auto
+function prepare() {
+    _trace "prepare:$1";
+}
+
+# @req prepare
+# @param first
+# @param second optional
+function deploy() {
+    _trace "deploy:$1:${2:-}";
+}
+
+# @option deploy
+# @param value
+function tag() {
+    _trace "tag:$1";
+}

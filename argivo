@@ -89,6 +89,12 @@ case "$1" in
             exit 1
         fi
 
+        # There should not be any additional arguments after the script
+        if (($# > 0)); then
+            echo "error: unexpected argument: $1"
+            exit 1
+        fi
+
         # shellcheck source=/dev/null
         source "$_argivo_private_lib/syntax.bash"
 
@@ -149,6 +155,25 @@ fi
 # Load the script the user wants to run
 # shellcheck source=/dev/null
 source "$_script"
+
+# Check whether a token is a valid negative value for a numeric parameter type
+function _argivo::is_negative_numeric_parameter() {
+    # A parameter type and candidate value are required
+    (($# == 2)) || return 1
+
+    # Store the declared type and candidate token
+    local type="$1"
+    local value="$2"
+
+    # Positive values never need option-token disambiguation
+    [[ "$value" == -* ]] || return 1
+
+    # Delegate acceptance to the validator for supported numeric types
+    case "$type" in
+        number|integer|float) "argivo::is_${type}" "$value" ;;
+        *) return 1 ;;
+    esac
+}
 
 # Temporary variables used to build the complete execution plan
 declare -A _executed_exclusions=()
@@ -260,12 +285,25 @@ while (($# > 0)); do
         fi
 
         _next_is_command=false
+        _is_option_token=false
+
         if (($# > 0)) && [[ "$1" != -* ]] && _argivo::resolve_command_name "$1" >/dev/null; then
             _next_is_command=true
         fi
 
+        # A leading hyphen denotes an option unless the current parameter has
+        # a numeric type whose validator accepts the complete token.
+        if (($# > 0)) && [[ "$1" == -* ]]; then
+            _is_option_token=true
+            _type="${_ARGIVO_PARAM_TYPES[$_key]:-}"
+
+            if _argivo::is_negative_numeric_parameter "$_type" "$1"; then
+                _is_option_token=false
+            fi
+        fi
+
         # A recognised command or option token marks the end of the current arguments
-        if (($# == 0)) || [[ "$1" == -* ]] || $_next_is_command; then
+        if (($# == 0)) || $_is_option_token || $_next_is_command; then
             if [[ -n "$_default" ]]; then
                 _cmd_args+=("$_default")
                 continue
@@ -276,6 +314,7 @@ while (($# > 0)); do
                 continue
             fi
 
+            # Commands and options cannot have other commands or options as arguments
             # shellcheck source=/dev/null
             source "$_argivo_private_lib/helper.bash"
 
@@ -398,11 +437,23 @@ while (($# > 0)); do
             fi
 
             _next_is_command=false
+            _is_option_token=false
+
             if (($# > 0)) && [[ "$1" != -* ]] && _argivo::resolve_command_name "$1" >/dev/null; then
                 _next_is_command=true
             fi
 
-            if (($# == 0)) || [[ "$1" == -* ]] || $_next_is_command; then
+            # Numeric option parameters may consume a valid negative value.
+            if (($# > 0)) && [[ "$1" == -* ]]; then
+                _is_option_token=true
+                _type="${_ARGIVO_PARAM_TYPES[$_key]:-}"
+
+                if _argivo::is_negative_numeric_parameter "$_type" "$1"; then
+                    _is_option_token=false
+                fi
+            fi
+
+            if (($# == 0)) || $_is_option_token || $_next_is_command; then
                 if [[ -n "$_default" ]]; then
                     _option_args+=("$_default")
                     continue

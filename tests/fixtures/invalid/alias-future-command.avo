@@ -1,0 +1,14 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @alias future
+function target() {
+    :;
+}
+function future() {
+    :;
+}
+
+function main() {
+    :;
+}

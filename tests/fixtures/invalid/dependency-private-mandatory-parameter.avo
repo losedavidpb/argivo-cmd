@@ -1,0 +1,15 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @param value
+function _private_required() {
+    :;
+}
+# @req _private_required
+function target() {
+    :;
+}
+
+function main() {
+    :;
+}

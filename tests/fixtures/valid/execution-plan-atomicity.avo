@@ -1,0 +1,44 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function _mark() {
+    printf '%s\n' "$1" >>"$TEST_TMPDIR/atomic";
+}
+
+function main() {
+    _mark main;
+}
+
+function good() {
+    _mark good;
+}
+
+# @param value type=natural
+function typed() {
+    _mark typed;
+}
+
+# @excl blocked
+function left() {
+    _mark left;
+}
+
+# @excl blocked
+function right() {
+    _mark right;
+}
+
+# @param value
+function required_value() {
+    _mark required_value;
+}
+
+# @req required_value
+function dependant() {
+    _mark dependant;
+}
+
+# @option good
+function flag() {
+    _mark flag;
+}

@@ -1,0 +1,15 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    cat <<'ARGIVO_HEREDOC' >/dev/null
+}
+# @hidden
+{
+ARGIVO_HEREDOC
+}
+
+# @desc Function after a here-document.
+function after_heredoc() {
+    :;
+}

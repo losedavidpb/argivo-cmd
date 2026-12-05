@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @excl one one
+function target() {
+    :;
+}
+
+function main() {
+    :;
+}

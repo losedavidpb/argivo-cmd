@@ -1,0 +1,7 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @excl group
+function main() {
+    :;
+}

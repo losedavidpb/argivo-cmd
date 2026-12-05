@@ -1,0 +1,12 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @hidden
+# @alias hidden_alias
+function target() {
+    :;
+}
+
+function main() {
+    :;
+}

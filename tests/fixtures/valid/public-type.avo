@@ -1,0 +1,40 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+# @param value
+# @param type
+function type_check() {
+    argivo::is_type "$1" "$2";
+}
+# @param type
+function valid_type() {
+    argivo::is_valid_type "$1";
+}
+# @param type
+# @param value
+function validate() {
+    "argivo::is_$1" "$2";
+}
+# @param helper
+function invalid_arity() {
+    "argivo::$1";
+}
+
+function negative_number() {
+    argivo::is_number -2.5
+}
+
+function negative_integer() {
+    argivo::is_integer -2
+}
+
+function negative_float() {
+    argivo::is_float -2.5
+}
+
+function validate_empty_text() {
+    argivo::is_text ""
+}

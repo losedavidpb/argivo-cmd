@@ -1,0 +1,16 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @hidden
+# @param value
+function hidden_required() {
+    :;
+}
+# @req hidden_required
+function target() {
+    :;
+}
+
+function main() {
+    :;
+}

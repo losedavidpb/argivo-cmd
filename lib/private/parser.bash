@@ -51,6 +51,8 @@ function _argivo::parse_script() {
     local is_function_section=false
     local waiting_for_open_brace=false
     local brace_depth=0
+    local quote_state=""
+    local previous_quote_state=""
 
     # Function annotations with a single value
     local curr_descr=""
@@ -90,8 +92,15 @@ function _argivo::parse_script() {
             is_function_section=false
         fi
 
+        # Preserve the quote state at the beginning of the line
+        previous_quote_state="$quote_state"
+
         # Update brace depth and detect when the current function body ends
-        _argivo::update_function_section "$line" is_function_section brace_depth
+        _argivo::update_function_section "$line" \
+            is_function_section brace_depth quote_state
+
+        # Ignore declarations inside multiline quoted strings
+        [[ -n "$previous_quote_state" ]] && continue
 
         # Check for directives in the form of:
         # @argivo key=value
@@ -167,13 +176,13 @@ function _argivo::parse_script() {
                     local token="${parts[$i]}"
 
                     # Type comment
-                    if [[ "$token" =~ ^type=(.+)$ ]]; then
+                    if [[ "$token" =~ $_ARGIVO_REGEX_PARAM_TYPE_TOKEN ]]; then
                         param_type="${BASH_REMATCH[1]}"
                         continue
                     fi
 
                     # Default comment
-                    if [[ "$token" =~ ^default=(.+)$ ]]; then
+                    if [[ "$token" =~ $_ARGIVO_REGEX_PARAM_DEFAULT_TOKEN ]]; then
                         param_default="${BASH_REMATCH[1]}"
                         continue
                     fi
@@ -388,14 +397,14 @@ function _argivo::get_option_cli_name() {
 # Resolve a command name or alias into its canonical function name
 function _argivo::resolve_command_name() {
     local name="$1"
+    [[ -n "$name" ]] || return 1
 
     if [[ -n "${_ARGIVO_COMMANDS[$name]:-}" ]]; then
         printf '%s\n' "$name"
         return 0
     fi
 
-    if [[ -n "${_ARGIVO_ALIASES[$name]:-}" &&
-          -n "${_ARGIVO_COMMANDS[${_ARGIVO_ALIASES[$name]}]:-}" ]]; then
+    if [[ -n "${_ARGIVO_ALIASES[$name]:-}" && -n "${_ARGIVO_COMMANDS[${_ARGIVO_ALIASES[$name]}]:-}" ]]; then
         printf '%s\n' "${_ARGIVO_ALIASES[$name]}"
         return 0
     fi

@@ -1,0 +1,14 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function parent() {
+    :;
+}
+# @option parent
+function _target() {
+    :;
+}
+
+function main() {
+    :;
+}

@@ -1,0 +1,33 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+ARGIVO_COMMAND_STATE=initial
+
+# @param value optional
+function main() {
+    printf 'main:%s\n' "$1";
+}
+
+function first() {
+    ARGIVO_COMMAND_STATE=first
+    printf 'first\n'
+}
+
+# @alias s
+function second() {
+    printf 'second:%s\n' "$ARGIVO_COMMAND_STATE";
+}
+
+# @hidden
+function hidden() {
+    printf 'hidden\n';
+}
+
+function _private() {
+    printf 'private\n';
+}
+
+# @option first
+function flag() {
+    printf 'option\n';
+}

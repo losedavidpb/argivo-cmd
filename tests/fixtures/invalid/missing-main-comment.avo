@@ -1,0 +1,7 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# function main() { :; }
+function available() {
+    :;
+}

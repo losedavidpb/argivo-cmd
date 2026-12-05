@@ -1,0 +1,27 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+# @hidden
+function hidden_plain() {
+    printf 'hidden-plain\n';
+}
+
+# @hidden
+# @param value type=text default=hidden-default
+function hidden_default() {
+    printf 'hidden-default:%s\n' "$1";
+}
+
+# @param value optional
+function _private_optional() {
+    printf 'private-optional:<%s>\n' "$1";
+}
+
+# @req hidden_plain hidden_default _private_optional
+function run() {
+    printf 'run\n';
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    local single='line one {
+# @hidden
+line three }'
+    local double="line one {
+# @param fake
+line three }"
+    printf '%s%s' "$single" "$double" >/dev/null
+}
+
+# @desc Function after multiline strings.
+function after_quotes() {
+    :;
+}

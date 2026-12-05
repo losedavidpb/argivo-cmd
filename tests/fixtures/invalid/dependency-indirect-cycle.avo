@@ -1,0 +1,22 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @req second
+function first() {
+    :;
+}
+# @req third
+function second() {
+    :;
+}
+# @req first
+function third() {
+    :;
+}
+function unrelated() {
+    :;
+}
+
+function main() {
+    :;
+}

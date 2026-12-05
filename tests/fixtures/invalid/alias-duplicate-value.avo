@@ -1,0 +1,15 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @alias same
+function first() {
+    :;
+}
+# @alias same
+function second() {
+    :;
+}
+
+function main() {
+    :;
+}

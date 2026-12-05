@@ -1,0 +1,45 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+OPTION_STATE=none
+
+function main() {
+    :;
+}
+
+# @desc Parent command.
+function parent() {
+    printf 'parent:%s\n' "$OPTION_STATE";
+}
+
+# @option parent
+# @alias a
+# @desc Alpha flag.
+# @example parent --alpha
+function alpha() {
+    OPTION_STATE=alpha; printf 'alpha\n';
+}
+
+# @option parent
+# @param value
+function with_value() {
+    OPTION_STATE="$1"; printf 'value:%s\n' "$1";
+}
+
+# @option parent
+# @param count type=natural default=3
+function default_count() {
+    OPTION_STATE="$1"; printf 'count:%s\n' "$1";
+}
+
+# @option parent
+# @param mode optional
+function optional_mode() {
+    OPTION_STATE="$1"; printf 'mode:<%s>\n' "$1";
+}
+
+# @option parent
+# @param value type=integer
+function offset() {
+    OPTION_STATE="$1"; printf 'offset:%s\n' "$1"
+}

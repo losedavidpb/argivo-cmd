@@ -1,0 +1,7 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @alias m
+function main() {
+    :;
+}

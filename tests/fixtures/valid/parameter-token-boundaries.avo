@@ -1,0 +1,46 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+function command_name() {
+    printf 'command\n';
+}
+
+# @alias alias_name
+function aliased_command() {
+    printf 'alias\n';
+}
+
+# @param value
+function token() {
+    printf '<%s>\n' "$1";
+}
+
+# @param value type=integer
+function negative() {
+    printf '<%s>\n' "$1";
+}
+
+# @param value type=number
+function negative_number() {
+    printf '<%s>\n' "$1"
+}
+
+# @param value type=float
+function negative_float() {
+    printf '<%s>\n' "$1"
+}
+
+# @param value
+function negative_text() {
+    printf '<%s>\n' "$1"
+}
+
+# @param value type=integer
+# @param label
+function negative_with_tail() {
+    printf '<%s>:<%s>\n' "$1" "$2"
+}

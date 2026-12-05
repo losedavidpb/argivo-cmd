@@ -76,6 +76,7 @@ function _argivo::update_function_section() {
     local line="$1"
     local section_name="$2"
     local depth_name="$3"
+    local quote_name="$4"
 
     local -n section_ref="$section_name"
     local -n depth_ref="$depth_name"
@@ -83,8 +84,8 @@ function _argivo::update_function_section() {
     # Only active function bodies affect brace depth
     [[ "$section_ref" != true ]] && return 0
 
-    # Update the brace depth based on current line
-    _argivo::update_brace_depth "$line" "$depth_name"
+    # Update brace depth and preserve the current quote state
+    _argivo::update_brace_depth "$line" "$depth_name" "$quote_name"
 
     # Depth zero ends the section
     ((depth_ref == 0)) && section_ref=false
@@ -96,50 +97,42 @@ function _argivo::update_function_section() {
 function _argivo::update_brace_depth() {
     local line="$1"
     local -n depth_ref="$2"
+    local -n quote_ref="$3"
+
     local i c previous
-    local in_single=false
-    local in_double=false
     local escaped=false
 
     for ((i=0; i<${#line}; i++)); do
         c="${line:i:1}"
 
         # Ignore everything inside single-quoted strings
-        if $in_single; then
-            [[ "$c" == "'" ]] && in_single=false
+        if [[ "$quote_ref" == "single" ]]; then
+            [[ "$c" == "'" ]] && quote_ref=""
             continue
         fi
 
-        # Ignore everything inside double-quoted strings,
-        # taking escaped characters into account
-        if $in_double; then
-            if $escaped; then
-                escaped=false
-                continue
-            fi
+        # Ignore escaped characters
+        if $escaped; then
+            escaped=false
+            continue
+        fi
 
-            # Track escape sequences and detect the closing quote
+        # Ignore everything inside double-quoted strings
+        if [[ "$quote_ref" == "double" ]]; then
             case "$c" in
-                \\)  escaped=true    ;;
-                '"') in_double=false ;;
+                \\)  escaped=true ;;
+                '"') quote_ref="" ;;
             esac
 
             continue
         fi
 
-        # A comment starts only when '#' begins a shell word.
-        # Keep parameter expansion operators such as ${#value} intact
+        # A comment starts only when '#' begins a shell word
         if [[ "$c" == "#" ]]; then
-            # A hash at the beginning of the
-            # line always starts a comment
             ((i == 0)) && break
 
-            # Inspect the preceding character to
-            # detect a new shell word
             previous="${line:i-1:1}"
 
-            # Whitespace and shell metacharacters
-            # delimit the previous word
             case "$previous" in
                 [[:space:]]|"&"|"("|")"|";"|"<"|">"|"|") break ;;
             esac
@@ -147,10 +140,11 @@ function _argivo::update_brace_depth() {
 
         # Handle quote delimiters and update the brace depth
         case "$c" in
-            "'") in_single=true     ;;
-            '"') in_double=true     ;;
-            "{") ((depth_ref++))    ;;
-            "}") ((depth_ref--))    ;;
+            \\)  escaped=true ;;
+            "'") quote_ref="single" ;;
+            '"') quote_ref="double" ;;
+            "{") depth_ref=$((depth_ref + 1)) ;;
+            "}") depth_ref=$((depth_ref - 1)) ;;
         esac
     done
 

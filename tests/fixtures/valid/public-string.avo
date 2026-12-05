@@ -1,0 +1,97 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+# @param value
+# @param count
+function truncate() {
+    argivo::truncate "$1" "$2";
+}
+# @param value
+function trim() {
+    argivo::trim "$1";
+}
+# @param value
+function lower() {
+    argivo::lower "$1";
+}
+# @param value
+function upper() {
+    argivo::upper "$1";
+}
+# @param value
+function capitalize() {
+    argivo::capitalize "$1";
+}
+# @param value
+function uncapitalize() {
+    argivo::uncapitalize "$1";
+}
+# @param value
+# @param part
+function starts_with() {
+    argivo::starts_with "$1" "$2";
+}
+# @param value
+# @param part
+function ends_with() {
+    argivo::ends_with "$1" "$2";
+}
+# @param value
+# @param part
+function contains() {
+    argivo::contains "$1" "$2";
+}
+# @param value
+# @param old
+# @param new
+function replace() {
+    argivo::replace "$1" "$2" "$3";
+}
+# @param value
+# @param count
+function repeat() {
+    argivo::repeat "$1" "$2";
+}
+# @param separator
+# @param first
+# @param second optional
+# @param third optional
+function join() {
+    argivo::join "$1" "$2" "$3" "$4";
+}
+# @param separator
+# @param value
+function split() {
+    argivo::split "$1" "$2";
+}
+# @param helper
+function invalid_arity() {
+    "argivo::$1";
+}
+
+function lower_empty() {
+    argivo::lower ""
+}
+
+function starts_with_empty() {
+    argivo::starts_with abc ""
+}
+
+function ends_with_empty() {
+    argivo::ends_with abc ""
+}
+
+function contains_empty() {
+    argivo::contains abc ""
+}
+
+function replace_empty() {
+    argivo::replace abc "" X
+}
+
+function truncate_negative() {
+    argivo::truncate value -1
+}
