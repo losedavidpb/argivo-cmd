@@ -87,6 +87,7 @@ function test_option_failures() {
         run "$ARGIVO_TEST_BIN" "$fixture_path" $invocation
         assert_status 1
         assert_stdout_contains "error:"
+        assert_stderr_empty
     done
 
     run_argivo valid/options-multiple-parents.avo first_parent --second-one

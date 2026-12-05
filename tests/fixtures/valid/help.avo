@@ -56,7 +56,7 @@ function dry_run() {
 
 # @option deploy
 # @param file type=file Configuration file.
-# @example --config config.ini
+# @example config.ini
 function config() {
     :;
 }

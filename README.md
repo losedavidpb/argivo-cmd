@@ -47,9 +47,8 @@ Once the script is executable, it can be used directly as a command:
 
 ```bash
 ./hello.avo
-./hello.avo hello David
 ./hello.avo hi David --enthusiastic
-./hello.avo hello David -e
+./hello.avo hello --enthusiastic --help
 ./hello.avo --help
 ```
 

@@ -458,6 +458,7 @@ function _argivo::get_parameter_metadata() {
                 printf '%s\n' "${BASH_REMATCH[1]}"
                 return 0
             fi
+
             continue
         fi
 
@@ -466,6 +467,7 @@ function _argivo::get_parameter_metadata() {
                 printf '%s\n' "${BASH_REMATCH[1]}"
                 return 0
             fi
+
             continue
         fi
 
@@ -549,18 +551,22 @@ function _argivo::validate_option_annotations() {
     local alias="$4"
     local -n required="$5"
 
+    # Regular commands do not declare a parent command
     [[ -n "$parent" ]] || return 0
 
+    # Option handlers must be public functions
     if [[ "$function_name" == _* || "$function_name" == argivo::* ]]; then
         echo "error: private function '$function_name' cannot be a command option"
         return 1
     fi
 
+    # Options cannot be hidden or depend on other commands
     if [[ "$hidden" == "true" || -n "${required[*]}" ]]; then
         echo "error: option '$function_name' cannot use @hidden or @req"
         return 1
     fi
 
+    # The parent must be a public command that can be invoked directly
     if [[ -z "${_ARGIVO_COMMANDS[$parent]:-}" ]] || ! _argivo::is_public_command "$parent"; then
         echo "error: invalid parent command '$parent' for option '$function_name'"
         return 1
@@ -575,13 +581,16 @@ function _argivo::validate_visibility_annotations() {
     local hidden="$2"
     local alias="$3"
 
+    # Commands without aliases have no visibility conflict
     [[ -z "$alias" ]] && return 0
 
+    # Hidden commands cannot expose a public alias
     if [[ "$hidden" == "true" ]]; then
         echo "error: hidden command '$command' cannot define an alias"
         return 1
     fi
 
+    # Private commands cannot expose a public alias
     if [[ "$command" == _* || "$command" == argivo::* ]]; then
         echo "error: private command '$command' cannot define an alias"
         return 1
@@ -601,10 +610,13 @@ function _argivo::validate_internal_command_requirements() {
 
     local -a missing_params=()
 
+    # Inspect the requirements declared by every command
     for command in "${!_ARGIVO_REQUIRES[@]}"; do
         for required in ${_ARGIVO_REQUIRES[$command]}; do
             visibility=""
 
+            # Hidden and private requirements cannot be provided
+            # directly by the user
             if [[ "${_ARGIVO_HIDDEN[$required]:-false}" == "true" ]]; then
                 visibility="hidden"
             elif [[ "$required" == _* || "$required" == argivo::* ]]; then
@@ -613,6 +625,7 @@ function _argivo::validate_internal_command_requirements() {
                 continue
             fi
 
+            # Collect arguments that cannot be inferred automatically
             missing_params=()
 
             for param in ${_ARGIVO_PARAMS[$required]:-}; do
@@ -624,6 +637,7 @@ function _argivo::validate_internal_command_requirements() {
                 fi
             done
 
+            # Internal requirements must be executable without user input
             if ((${#missing_params[@]} > 0)); then
                 printf -v missing_params_text '%s, ' "${missing_params[@]}"
                 missing_params_text="${missing_params_text%, }"
