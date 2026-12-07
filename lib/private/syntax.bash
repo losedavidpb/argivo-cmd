@@ -38,6 +38,7 @@ _ARGIVO_REGEX_REQ="^[[:space:]]*#[[:space:]]*@req[[:space:]]+([a-zA-Z_][a-zA-Z0-
 _ARGIVO_REGEX_TYPED_ANNOTATION_SYNTAX="^[a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+.*)?$"
 _ARGIVO_REGEX_TYPE_TOKEN="^type=([a-zA-Z_][a-zA-Z0-9_]*)$"
 _ARGIVO_REGEX_DEFAULT_TOKEN="^default=([^[:space:]\"']+)$"
+_ARGIVO_REGEX_EXCL_TOKEN="^excl=([a-zA-Z_][a-zA-Z0-9_]*)$"
 
 # Generic values
 _ARGIVO_REGEX_IDENTIFIER="^[a-zA-Z_][a-zA-Z0-9_]*$"

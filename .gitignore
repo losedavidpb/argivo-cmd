@@ -32,6 +32,9 @@ release/
 ## Project notes
 TODO.*
 
+# Code coverage reports
+tests/coverage/
+
 # Codex
 .agents
 SKILL.md

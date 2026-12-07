@@ -1,0 +1,27 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @optparam json type=boolean excl=format Use JSON output.
+# @optparam yaml type=boolean excl=format Use YAML output.
+function main() {
+    printf 'main:%s:%s\n' "$1" "$2";
+}
+
+# @optparam json type=boolean excl=format Use JSON output.
+# @optparam yaml type=boolean excl=format Use YAML output.
+# @optparam compact type=boolean excl=layout Use compact output.
+function render() {
+    printf 'render:%s:%s:%s\n' "$1" "$2" "$3";
+}
+
+# @option render
+# @excl format
+function xml() {
+    printf 'xml\n';
+}
+
+# @optparam json type=boolean excl=format Use JSON output.
+# @optparam yaml type=boolean excl=format Use YAML output.
+function export() {
+    printf 'export:%s:%s\n' "$1" "$2";
+}

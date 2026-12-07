@@ -1,41 +1,39 @@
 #!/usr/bin/env bash
 #
-# execution_plan_test.bash - execution-plan tests for argivo-cmd
+# execution_plan_test.bash - execution-plan tests for argivo
 
-set -Eeuo pipefail
+load ../test.bash
 
-suite "Execution planning"
-
-# Test :: Preserve argument and option alignment across requirements and repeats
-function test_complete_plan_order_and_alignment() {
+# Preserve argument and option alignment across requirements and repeats
+function test_complete_plan_order_and_alignment() { # @test
     local expected
 
     run_argivo valid/execution_plan/execution-plan.avo \
         prepare ready deploy one two --tag blue deploy three
-    assert_status 0
-    assert_stderr_empty
-    assert_stdout_empty
-    assert_file_exists "$TEST_TMPDIR/trace"
+    assert_success
+    assert_stderr ""
+    assert_output ""
+    assert_exists "$TEST_TMPDIR/trace"
 
-    run cat "$TEST_TMPDIR/trace"
+    run --separate-stderr --keep-empty-lines cat "$TEST_TMPDIR/trace"
     expected=$'prepare:ready\ntag:blue\ndeploy:one:two\ndeploy:three:\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 }
 
-# Test :: Execute an automatically inserted requirement once
-function test_automatic_requirement_executes_once() {
+# Execute an automatically inserted requirement once
+function test_automatic_requirement_executes_once() { # @test
     local expected
 
     run_argivo valid/execution_plan/execution-plan.avo deploy one
-    assert_status 0
+    assert_success
 
-    run cat "$TEST_TMPDIR/trace"
+    run --separate-stderr --keep-empty-lines cat "$TEST_TMPDIR/trace"
     expected=$'prepare:auto\ndeploy:one:\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 }
 
-# Test :: Reject invalid trailing plans before any handler executes
-function test_invalid_plans_are_atomic() {
+# Reject invalid trailing plans before any handler executes
+function test_invalid_plans_are_atomic() { # @test
     local -a invocations=(
         "good unknown"
         "good typed invalid"
@@ -49,29 +47,29 @@ function test_invalid_plans_are_atomic() {
     for invocation in "${invocations[@]}"; do
         # shellcheck disable=SC2086
         run_argivo valid/execution_plan/execution-plan-atomicity.avo $invocation
-        assert_status 1
-        assert_file_not_exists "$TEST_TMPDIR/atomic"
+        assert_failure 1
+        assert_not_exists "$TEST_TMPDIR/atomic"
     done
 }
 
-# Test :: Align declarative values across requirements and repeated commands
-function test_optparam_plan_alignment() {
+# Align declarative values across requirements and repeated commands
+function test_optparam_plan_alignment() { # @test
     local expected
 
     run_argivo valid/execution_plan/optparam-execution-plan.avo \
         deploy one --workers 4 deploy two --clean
-    assert_status 0
-    assert_stderr_empty
+    assert_success
+    assert_stderr ""
 
-    run cat "$TEST_TMPDIR/optparam-trace"
-    assert_status 0
+    run --separate-stderr --keep-empty-lines cat "$TEST_TMPDIR/optparam-trace"
+    assert_success
     expected=$'prepare:false\ndeploy:one:false:4\ndeploy:two:true:2\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 }
 
-# Test :: Reject invalid declarative plans before any side effect
-function test_invalid_optparam_plans_are_atomic() {
+# Reject invalid declarative plans before any side effect
+function test_invalid_optparam_plans_are_atomic() { # @test
     local invocation
 
     for invocation in \
@@ -82,21 +80,21 @@ function test_invalid_optparam_plans_are_atomic() {
     do
         # shellcheck disable=SC2086
         run_argivo valid/execution_plan/optparam-execution-plan.avo $invocation
-        assert_status 1
-        assert_file_not_exists "$TEST_TMPDIR/optparam-trace"
+        assert_failure 1
+        assert_not_exists "$TEST_TMPDIR/optparam-trace"
     done
 }
 
-# Test :: Preserve handler failure status and stop the parent command
-function test_optparam_parent_keeps_handler_failure_semantics() {
+# Preserve handler failure status and stop the parent command
+function test_optparam_parent_keeps_handler_failure_semantics() { # @test
     local expected
 
     run_argivo valid/execution_plan/optparam-execution-plan.avo failing --enabled --fail
-    assert_status 7
-    assert_stderr_empty
+    assert_failure 7
+    assert_stderr ""
 
-    run cat "$TEST_TMPDIR/optparam-trace"
-    assert_status 0
+    run --separate-stderr --keep-empty-lines cat "$TEST_TMPDIR/optparam-trace"
+    assert_success
     expected=$'handler:fail\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 }

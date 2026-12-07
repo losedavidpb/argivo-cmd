@@ -1,91 +1,89 @@
 #!/usr/bin/env bash
 #
-# options_test.bash - command option tests for argivo-cmd
+# options_test.bash - command option tests for argivo
 
-set -Eeuo pipefail
+load ../test.bash
 
-suite "Command options"
-
-# Test :: Execute long and aliased options before their parent
-function test_option_names_order_and_state() {
+# Execute long and aliased options before their parent
+function test_option_names_order_and_state() { # @test
     local expected
 
     run_argivo valid/options/options.avo parent --alpha
-    assert_status 0
+    assert_success
     expected=$'alpha\nparent:alpha\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 
     run_argivo valid/options/options.avo parent -a
-    assert_status 0
+    assert_success
     expected=$'alpha\nparent:alpha\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 
     run_argivo valid/options/options.avo parent --with-value custom
-    assert_status 0
+    assert_success
     expected=$'value:custom\nparent:custom\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 
     run_argivo valid/options/options.avo parent --with-value custom --alpha
-    assert_status 0
+    assert_success
     expected=$'value:custom\nalpha\nparent:alpha\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 }
 
-# Test :: Apply default and optional option values
-function test_option_default_and_optional_values() {
+# Apply default and optional option values
+function test_option_default_and_optional_values() { # @test
     local expected
 
     run_argivo valid/options/options.avo parent --default-count
-    assert_status 0
+    assert_success
     expected=$'count:3\nparent:3\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 
     run_argivo valid/options/options.avo parent --optional-mode
-    assert_status 0
+    assert_success
     expected=$'mode:<>\nparent:\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 
     run_argivo valid/options/options.avo parent --default-count invalid
-    assert_status 1
+    assert_failure 1
     expected="parameter 'count' must be a valid natural"
-    assert_stdout_contains "$expected"
+    assert_output --partial "$expected"
 }
 
-# Test :: Accept negative values only for typed numeric option parameters
-function test_negative_numeric_option_values() {
+# Accept negative values only for typed numeric option parameters
+function test_negative_numeric_option_values() { # @test
     local expected
 
     run_argivo valid/options/options.avo parent --offset -3
-    assert_status 0
+    assert_success
     expected=$'offset:-3\nparent:-3\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 
     run_argivo valid/options/options.avo parent --offset -3 --alpha
-    assert_status 0
+    assert_success
     expected=$'offset:-3\nalpha\nparent:alpha\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 
     run_argivo valid/options/options.avo parent --with-value -3
-    assert_status 1
+    assert_failure 1
     expected="missing arguments for option: with-value"
-    assert_stdout_contains "$expected"
+    assert_output --partial "$expected"
 }
 
-# Test :: Keep option state scoped to each repeated parent occurrence
-function test_options_on_repeated_parent_commands() {
+# Keep option state scoped to each repeated parent occurrence
+function test_options_on_repeated_parent_commands() { # @test
     local expected
 
     run_argivo valid/options/options-repeated-command.avo \
         parent --set-value one parent --set-value two
-    assert_status 0
+    assert_success
     expected=$'option:one\nparent:one\noption:two\nparent:two\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 }
 
-# Test :: Reject malformed, missing, duplicate, orphaned, and wrong-parent options
-function test_option_failures() {
+# Reject malformed, missing, duplicate, orphaned, and wrong-parent options
+function test_option_failures() { # @test
     local expected
     local fixture_path
     fixture_path="$(fixture valid/options/options.avo)"
@@ -105,123 +103,124 @@ function test_option_failures() {
 
     for invocation in "${invocations[@]}"; do
         # shellcheck disable=SC2086
-        run "$ARGIVO_TEST_BIN" "$fixture_path" $invocation
-        assert_status 1
+        run --separate-stderr --keep-empty-lines \
+            "$ARGIVO_TEST_BIN" "$fixture_path" $invocation
+        assert_failure 1
         expected="error:"
-        assert_stdout_contains "$expected"
-        assert_stderr_empty
+        assert_output --partial "$expected"
+        assert_stderr ""
     done
 
     run_argivo valid/options/options-multiple-parents.avo first_parent --second-one
-    assert_status 1
+    assert_failure 1
     expected="unknown option"
-    assert_stdout_contains "$expected"
+    assert_output --partial "$expected"
 }
 
-# Test :: Resolve declarative option defaults and supplied values positionally
-function test_optparam_defaults_and_supplied_values() {
+# Resolve declarative option defaults and supplied values positionally
+function test_optparam_defaults_and_supplied_values() { # @test
     local expected
 
     run_argivo valid/options/optparams.avo deploy production
-    assert_status 0
+    assert_success
     expected=$'deploy:argc=6:environment=production:release=stable:'
     expected+=$'note=<>:clean=false:workers=2:label=standard:global=initial\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 
     run_argivo valid/options/optparams.avo deploy production candidate memo \
         --workers 4 --clean --label custom
-    assert_status 0
+    assert_success
     expected=$'deploy:argc=6:environment=production:release=candidate:'
     expected+=$'note=<memo>:clean=true:workers=4:label=custom:global=initial\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 
     run_argivo valid/options/optparams.avo deploy production --workers --label
-    assert_status 0
+    assert_success
     expected=$'deploy:argc=6:environment=production:release=stable:'
     expected+=$'note=<>:clean=false:workers=2:label=standard:global=initial\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 }
 
-# Test :: Normalise implicit and explicit declarative boolean values
-function test_boolean_optparam_values() {
+# Normalise implicit and explicit declarative boolean values
+function test_boolean_optparam_values() { # @test
     local value expected
 
     for value in true false; do
         expected="$value"
         run_argivo valid/options/optparams.avo boolean_value --clean "$value"
-        assert_status 0
+        assert_success
         expected="clean=$expected"$'\n'
-        assert_stdout "$expected"
-        assert_stderr_empty
+        assert_output "$expected"
+        assert_stderr ""
     done
 
     run_argivo valid/options/optparams.avo boolean_value
-    assert_status 0
+    assert_success
     expected=$'clean=false\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 
     run_argivo valid/options/optparams.avo boolean_value --clean
-    assert_status 0
+    assert_success
     expected=$'clean=true\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 }
 
-# Test :: Keep declarative delivery order independent from CLI order
-function test_optparam_cli_order_does_not_change_positional_order() {
+# Keep declarative delivery order independent from CLI order
+function test_optparam_cli_order_does_not_change_positional_order() { # @test
     local expected
 
     run_argivo valid/options/optparams.avo ordered --first one --second two --enabled
-    assert_status 0
+    assert_success
     expected=$'one:two:true\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 
     run_argivo valid/options/optparams.avo ordered --enabled --second two --first one
-    assert_status 0
+    assert_success
     expected=$'one:two:true\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 }
 
-# Test :: Isolate declarative values across repeats while preserving global state
-function test_optparam_occurrence_isolation_and_global_state() {
+# Isolate declarative values across repeats while preserving global state
+function test_optparam_occurrence_isolation_and_global_state() { # @test
     local expected
 
     run_argivo valid/options/optparams.avo deploy staging --workers 4 deploy production
-    assert_status 0
+    assert_success
     expected=$'deploy:argc=6:environment=staging:release=stable:'
     expected+=$'note=<>:clean=false:workers=4:label=standard:global=initial\n'
     expected+=$'deploy:argc=6:environment=production:release=stable:'
     expected+=$'note=<>:clean=false:workers=2:label=standard:global=initial\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 
     run_argivo valid/options/optparams.avo set_global deploy production --clean
-    assert_status 0
+    assert_success
     expected=$'global:set\n'
     expected+=$'deploy:argc=6:environment=production:release=stable:'
     expected+=$'note=<>:clean=true:workers=2:label=standard:global=shared\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 }
 
-# Test :: Run executable handlers in CLI order alongside declarative options
-function test_handlers_and_optparams_coexist() {
+# Run executable handlers in CLI order alongside declarative options
+function test_handlers_and_optparams_coexist() { # @test
     local expected
 
     run_argivo valid/options/optparams.avo \
         handled --workers 4 --first-handler --clean --second-handler
-    assert_status 0
+    assert_success
     expected=$'handler:first\nhandler:second\nhandled:clean=true:workers=4\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 }
 
-# Test :: Reject invalid and duplicate declarative option values
-function test_optparam_invocation_failures() {
+# Reject invalid and duplicate declarative option values
+function test_optparam_invocation_failures() { # @test
     local expected
     local invocation
 
@@ -233,9 +232,57 @@ function test_optparam_invocation_failures() {
     do
         # shellcheck disable=SC2086
         run_argivo valid/options/optparams.avo $invocation
-        assert_status 1
+        assert_failure 1
         expected="error:"
-        assert_stdout_contains "$expected"
-        assert_stderr_empty
+        assert_output --partial "$expected"
+        assert_stderr ""
+    done
+}
+
+# Test :: Resolve declarative options on main with the same runtime rules
+function test_main_optparam_resolution() { # @test
+    local expected
+
+    check_argivo valid/options/main-optparams.avo
+    assert_success
+    expected="No issues found"
+    assert_output --partial "$expected"
+    assert_stderr ""
+
+    run_argivo valid/options/main-optparams.avo
+    assert_success
+    expected=$'input=default:verbose=false:count=2\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/options/main-optparams.avo --count 4 --verbose
+    assert_success
+    expected=$'input=default:verbose=true:count=4\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/options/main-optparams.avo custom --count -3 --verbose false
+    assert_success
+    expected=$'input=custom:verbose=false:count=-3\n'
+    assert_output "$expected"
+    assert_stderr ""
+}
+
+# Test :: Reject invalid and duplicate declarative options on main
+function test_main_optparam_failures() { # @test
+    local expected
+    local invocation
+
+    for invocation in \
+        "--count invalid" \
+        "--count 3 --count 4" \
+        "--verbose maybe"
+    do
+        # shellcheck disable=SC2086
+        run_argivo valid/options/main-optparams.avo $invocation
+        assert_failure 1
+        expected="error:"
+        assert_output --partial "$expected"
+        assert_stderr ""
     done
 }

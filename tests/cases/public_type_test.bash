@@ -1,41 +1,39 @@
 #!/usr/bin/env bash
 #
-# public_type_test.bash - type utility tests for argivo-cmd
+# public_type_test.bash - type utility tests for argivo
 
-set -Eeuo pipefail
+load ../test.bash
 
-suite "Public type utilities"
-
-# Test :: Discover safe validators and reject unsafe type names
-function test_validator_discovery_safety() {
+# Discover safe validators and reject unsafe type names
+function test_validator_discovery_safety() { # @test
     local type
 
     for type in text number natural integer float boolean path file directory command; do
         run_argivo valid/public/public-type.avo valid_type "$type"
-        assert_status 0
+        assert_success
     done
 
     for type in type "bad-name" "argivo::error" unknown; do
         run_argivo valid/public/public-type.avo valid_type "$type"
-        assert_status 1
+        assert_failure 1
     done
 }
 
-# Test :: Dispatch generic type validation
-function test_generic_type_dispatch() {
+# Dispatch generic type validation
+function test_generic_type_dispatch() { # @test
     run_argivo valid/public/public-type.avo type_check TRUE boolean
-    assert_status 0
+    assert_success
 
     run_argivo valid/public/public-type.avo type_check value unknown
-    assert_status 1
+    assert_failure 1
 }
 
-# Test :: Accept and reject representative built-in values
-function test_concrete_validators() {
+# Accept and reject representative built-in values
+function test_concrete_validators() { # @test
     mkdir "$TEST_TMPDIR/directory" && : >"$TEST_TMPDIR/file"
 
     run_argivo valid/public/public-type.avo validate_empty_text
-    assert_status 0
+    assert_success
 
     local -a accepted=(
         "number|2.5"
@@ -54,7 +52,7 @@ function test_concrete_validators() {
     for row in "${accepted[@]}"; do
         IFS='|' read -r type value <<<"$row"
         run_argivo valid/public/public-type.avo validate "$type" "$value"
-        assert_status 0
+        assert_success
     done
 
     local -a rejected=(
@@ -72,19 +70,19 @@ function test_concrete_validators() {
     for row in "${rejected[@]}"; do
         IFS='|' read -r type value <<<"$row"
         run_argivo valid/public/public-type.avo validate "$type" "$value"
-        assert_status 1
+        assert_failure 1
     done
 
     local command
 
     for command in negative_number negative_integer negative_float; do
         run_argivo valid/public/public-type.avo "$command"
-        assert_status 0
+        assert_success
     done
 }
 
-# Test :: Reject invalid type utility arity
-function test_type_invalid_arity() {
+# Reject invalid type utility arity
+function test_type_invalid_arity() { # @test
     local helper
 
     local -a operations=(
@@ -104,6 +102,6 @@ function test_type_invalid_arity() {
 
     for helper in "${operations[@]}"; do
         run_argivo valid/public/public-type.avo invalid_arity "$helper"
-        assert_status 1
+        assert_failure 1
     done
 }

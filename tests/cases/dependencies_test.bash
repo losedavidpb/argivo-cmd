@@ -1,81 +1,79 @@
 #!/usr/bin/env bash
 #
-# dependencies_test.bash - command dependency tests for argivo-cmd
+# dependencies_test.bash - command dependency tests for argivo
 
-set -Eeuo pipefail
+load ../test.bash
 
-suite "Command dependencies"
-
-# Test :: Insert public requirements and preserve stable transitive order
-function test_automatic_and_transitive_requirements() {
+# Insert public requirements and preserve stable transitive order
+function test_automatic_and_transitive_requirements() { # @test
     local expected
 
     expected=$'base\nmiddle\ntop\n'
 
     run_argivo valid/dependencies/dependencies.avo top
-    assert_status 0
-    assert_stdout "$expected"
+    assert_success
+    assert_output "$expected"
 
     expected=$'base\ndefaulted:default\noptional:<>\nmultiple\n'
 
     run_argivo valid/dependencies/dependencies.avo multiple
-    assert_status 0
-    assert_stdout "$expected"
+    assert_success
+    assert_output "$expected"
 
     expected=$'base\nmiddle\nannounce\ntop\ntop\n'
 
     run_argivo valid/dependencies/dependencies.avo t --announce t
-    assert_status 0
-    assert_stdout "$expected"
+    assert_success
+    assert_output "$expected"
 }
 
-# Test :: Stop dependants after a required command fails
-function test_requirement_failure_stops_dependant() {
+# Stop dependants after a required command fails
+function test_requirement_failure_stops_dependant() { # @test
     local expected
 
     expected=$'failing-base\n'
 
     run_argivo valid/dependencies/dependencies.avo needs_failure
-    assert_status 9
-    assert_stdout "$expected"
+    assert_failure 9
+    assert_output "$expected"
 }
 
-# Test :: Insert hidden and private requirements with inferred values
-function test_internal_requirements() {
+# Insert hidden and private requirements with inferred values
+function test_internal_requirements() { # @test
     local expected
 
     expected=$'hidden-plain\nhidden-default:hidden-default\nprivate-optional:<>\nrun\n'
 
     run_argivo valid/dependencies/internal-dependencies.avo run
-    assert_status 0
-    assert_stdout "$expected"
+    assert_success
+    assert_output "$expected"
 }
 
-# Test :: Require explicitly supplied parameterised dependencies to appear first
-function test_explicit_requirement_order() {
+# Require explicitly supplied parameterised dependencies to appear first
+function test_explicit_requirement_order() { # @test
     local expected
 
     expected=$'mandatory:value\nneeds-mandatory\n'
 
     run_argivo valid/dependencies/dependencies.avo mandatory value needs_mandatory
-    assert_status 0
-    assert_stdout "$expected"
+    assert_success
+    assert_output "$expected"
 
     expected="provided explicitly"
 
     run_argivo valid/dependencies/dependencies.avo needs_mandatory
-    assert_status 1
-    assert_stdout_contains "$expected"
+    assert_failure 1
+    assert_output --partial "$expected"
 
     expected="requires 'base' to appear before it"
 
     run_argivo valid/dependencies/dependencies.avo top base
-    assert_status 1
-    assert_stdout_contains "$expected"
+    assert_failure 1
+    assert_output --partial "$expected"
 }
 
-# Test :: Reject invalid internal requirements and dependency cycles
-function test_invalid_dependency_declarations() {
+# Reject invalid internal requirements and dependency cycles
+function test_invalid_dependency_declarations() { # @test
     local expected
     local fixture_name
 
@@ -91,34 +89,34 @@ function test_invalid_dependency_declarations() {
 
     for fixture_name in "${fixtures[@]}"; do
         check_argivo "invalid/dependencies/$fixture_name.avo"
-        assert_status 1
-        assert_stdout_contains "$expected"
+        assert_failure 1
+        assert_output --partial "$expected"
     done
 }
 
-# Test :: Give explicit and inserted requirements independent declarative values
-function test_requirement_optparam_values() {
+# Give explicit and inserted requirements independent declarative values
+function test_requirement_optparam_values() { # @test
     local expected
 
     expected=$'prepare:refresh=false:source=cache\ntop:prepared=cache\n'
 
     run_argivo valid/dependencies/optparam-dependencies.avo top
-    assert_status 0
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_success
+    assert_output "$expected"
+    assert_stderr ""
 
     expected=$'prepare:refresh=true:source=live\ntop:prepared=live\n'
 
     run_argivo valid/dependencies/optparam-dependencies.avo prepare --refresh --source live top
-    assert_status 0
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_success
+    assert_output "$expected"
+    assert_stderr ""
 
     expected=$'prepare:refresh=false:source=cache\ntop:prepared=cache\n'
     expected+=$'prepare:refresh=false:source=fresh\n'
 
     run_argivo valid/dependencies/optparam-dependencies.avo top prepare --source fresh
-    assert_status 0
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_success
+    assert_output "$expected"
+    assert_stderr ""
 }

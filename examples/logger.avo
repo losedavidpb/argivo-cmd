@@ -1,17 +1,19 @@
 #!/usr/bin/env argivo
 # shellcheck shell=bash
 
-# @desc Simulates the execution of an application
-# that logs its activity to a file.
+# @desc Simulates the execution of an application that logs its activity to a file
+# @optparam logfile type=text default=app.log Path to the log file
+# @optparam delay type=natural default=5 Delay between operations in seconds
 function main() {
-    local logfile="app.log"
+    local logfile="$1"
+    local delay="$2"
 
     echo "Starting application"
     argivo::log INFO "Starting application" "$logfile"
 
     # Simulate some work before the application
     # writes another log entry
-    sleep 5
+    sleep "$delay"
 
     echo "Application started"
     argivo::log INFO "Application started" "$logfile"
@@ -21,7 +23,7 @@ function main() {
 
     # Simulate some work before the application
     # finishes its execution due to an error
-    sleep 5
+    sleep "$delay"
 
     echo "Internal error"
     argivo::log ERROR "Internal error" "$logfile"

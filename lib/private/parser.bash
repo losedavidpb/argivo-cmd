@@ -43,6 +43,7 @@ declare -A _ARGIVO_OPTPARAMS
 declare -A _ARGIVO_OPTPARAM_TYPES
 declare -A _ARGIVO_OPTPARAM_DEFAULTS
 declare -A _ARGIVO_OPTPARAM_DESCRIPTIONS
+declare -A _ARGIVO_OPTPARAM_EXCLUSIONS
 
 # Parse the script and populate the internal metadata
 # shellcheck disable=SC2034
@@ -70,6 +71,7 @@ function _argivo::parse_script() {
     local param_type=""
     local param_default=""
     local param_optional=false
+    local param_exclusion=""
 
     # Function annotations
     local curr_params=()
@@ -86,6 +88,7 @@ function _argivo::parse_script() {
     local -A curr_optparam_descr=()
     local -A curr_optparam_types=()
     local -A curr_optparam_defaults=()
+    local -A curr_optparam_exclusions=()
 
     local line
 
@@ -217,8 +220,8 @@ function _argivo::parse_script() {
             continue
         fi
 
-        # Check for option parameter comments in the form of:
-        # @param name [type=value] [default=value] Description
+        # Check for declarative option comments in the form of:
+        # @optparam name [type=value] [default=value] [excl=value] Description
         if [[ "$line" =~ $_ARGIVO_REGEX_OPTPARAM ]]; then
             is_directive_section=false
 
@@ -230,6 +233,7 @@ function _argivo::parse_script() {
                 param_name="${BASH_REMATCH[1]}"
                 param_type=""
                 param_default=""
+                param_exclusion=""
 
                 local i
 
@@ -249,6 +253,12 @@ function _argivo::parse_script() {
                         continue
                     fi
 
+                    # Exclusion group
+                    if [[ "$token" =~ $_ARGIVO_REGEX_EXCL_TOKEN ]]; then
+                        param_exclusion="${BASH_REMATCH[1]}"
+                        continue
+                    fi
+
                     # First token that is not metadata starts the description
                     param_descr="${parts[*]:$i}"
                     break
@@ -259,6 +269,7 @@ function _argivo::parse_script() {
                 curr_optparam_descr["$param_name"]="$param_descr"
                 curr_optparam_types["$param_name"]="$param_type"
                 curr_optparam_defaults["$param_name"]="$param_default"
+                curr_optparam_exclusions["$param_name"]="$param_exclusion"
             fi
 
             continue
@@ -380,6 +391,7 @@ function _argivo::parse_script() {
                     _ARGIVO_OPTPARAM_DESCRIPTIONS["$function_name:$optparam"]="${curr_optparam_descr[$optparam]}"
                     _ARGIVO_OPTPARAM_TYPES["$function_name:$optparam"]="${curr_optparam_types[$optparam]}"
                     _ARGIVO_OPTPARAM_DEFAULTS["$function_name:$optparam"]="${curr_optparam_defaults[$optparam]}"
+                    _ARGIVO_OPTPARAM_EXCLUSIONS["$function_name:$optparam"]="${curr_optparam_exclusions[$optparam]}"
                 done
             fi
 
@@ -419,6 +431,7 @@ function _argivo::parse_script() {
             curr_optparam_descr=()
             curr_optparam_types=()
             curr_optparam_defaults=()
+            curr_optparam_exclusions=()
         fi
     done < "$_script"
 
@@ -566,4 +579,23 @@ function _argivo::get_requires() {
     done
 
     printf '%s\n' "${!requires[@]}" | sort
+}
+
+# Check whether a token is a valid negative value for a numeric parameter type
+function _argivo::is_negative_numeric_parameter() {
+    # A parameter type and candidate value are required
+    (($# == 2)) || return 1
+
+    # Store the declared type and candidate token
+    local type="$1"
+    local value="$2"
+
+    # Positive values never need option-token disambiguation
+    [[ "$value" == -* ]] || return 1
+
+    # Delegate acceptance to the validator for supported numeric types
+    case "$type" in
+        number|integer|float) "argivo::is_${type}" "$value" ;;
+        *) return 1 ;;
+    esac
 }

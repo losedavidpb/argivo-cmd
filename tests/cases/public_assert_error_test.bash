@@ -1,60 +1,58 @@
 #!/usr/bin/env bash
 #
-# public_assert_error_test.bash - assertion and error utility tests for argivo-cmd
+# public_assert_error_test.bash - assertion and error utility tests for argivo
 
-set -Eeuo pipefail
+load ../test.bash
 
-suite "Public assertion and error utilities"
-
-# Test :: Continue after a successful assertion and forward command arguments
-function test_assert_success_and_forwarding() {
+# Continue after a successful assertion and forward command arguments
+function test_assert_success_and_forwarding() { # @test
     local expected
 
     run_argivo valid/public/public-assert-error.avo assert_success
-    assert_status 0
+    assert_success
     expected=$'continued\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 
     run_argivo valid/public/public-assert-error.avo assert_forwarding expected
-    assert_status 0
+    assert_success
 }
 
-# Test :: Format a failed assertion on stderr and terminate
-function test_assert_failure() {
+# Format a failed assertion on stderr and terminate
+function test_assert_failure() { # @test
     local expected
 
     run_argivo valid/public/public-assert-error.avo assert_failure
-    assert_status 1
-    assert_stdout_empty
+    assert_failure 1
+    assert_output ""
     expected=$'error: assert failed\n'
     assert_stderr "$expected"
 }
 
-# Test :: Show multiword errors and return failure
-function test_show_error() {
+# Show multiword errors and return failure
+function test_show_error() { # @test
     local expected
 
     run_argivo valid/public/public-assert-error.avo show_error "multiword message"
-    assert_status 1
-    assert_stdout_empty
+    assert_failure 1
+    assert_output ""
     expected=$'error: multiword message \n'
     assert_stderr "$expected"
 }
 
-# Test :: Terminate on fatal errors and reject missing arguments
-function test_fatal_and_invalid_arity() {
+# Terminate on fatal errors and reject missing arguments
+function test_fatal_and_invalid_arity() { # @test
     local expected
 
     run_argivo valid/public/public-assert-error.avo fatal_error fatal
-    assert_status 1
+    assert_failure 1
     expected="error: fatal"
-    assert_stderr_contains "$expected"
+    assert_stderr --partial "$expected"
 
     local command
 
     for command in assert_invalid show_error_invalid fatal_error_invalid; do
         run_argivo valid/public/public-assert-error.avo "$command"
-        assert_status 1
+        assert_failure 1
     done
 }

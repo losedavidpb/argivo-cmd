@@ -1,7 +1,7 @@
 #!/usr/bin/env argivo
 # shellcheck shell=bash
 
-PREPARED=unset
+PREPARED="unset"
 
 function main() {
     :;

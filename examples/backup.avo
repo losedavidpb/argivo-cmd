@@ -1,0 +1,60 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# Output settings selected by executable options
+export_format="table"
+compression="none"
+
+# @desc Simulates database exports without writing any files
+function main() {
+    argivo::error "no command provided"
+}
+
+# @option backup
+# @desc Export records as CSV
+# @excl format
+function csv() {
+    export_format="csv"
+}
+
+# @option backup
+# @desc Compress the export with gzip
+# @excl compression
+function gzip() {
+    compression="gzip"
+}
+
+# @option backup
+# @desc Compress the export with Zstandard
+# @excl compression
+function zstd() {
+    compression="zstd"
+}
+
+# @desc Export a database backup
+# @param database Database name
+# @optparam json type=boolean excl=format Export records as JSON
+# @optparam yaml type=boolean excl=format Export records as YAML
+# @optparam rows type=natural default=100 Maximum number of records
+# @example customers --json --gzip --rows 500
+# @example analytics --csv --zstd
+function backup() {
+    local database="$1"
+    local json="$2"
+    local yaml="$3"
+    local rows="$4"
+
+    # Declarative formats share the same exclusion group as --csv
+    if $json; then
+        export_format="json"
+    elif $yaml; then
+        export_format="yaml"
+    fi
+
+    printf '[simulation] export database=%q format=%s rows=%s compression=%s\n' \
+        "$database" "$export_format" "$rows" "$compression"
+
+    # Reset handler state for a later backup command in the same invocation
+    export_format="table"
+    compression="none"
+}

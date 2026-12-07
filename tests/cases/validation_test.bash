@@ -1,24 +1,22 @@
 #!/usr/bin/env bash
 #
-# validation_test.bash - script validation tests for argivo-cmd
+# validation_test.bash - script validation tests for argivo
 
-set -Eeuo pipefail
+load ../test.bash
 
-suite "Script validation"
-
-# Test :: Accept the minimal script
-function test_minimal_script_is_valid() {
+# Accept the minimal script
+function test_minimal_script_is_valid() { # @test
     local expected
 
     check_argivo valid/validation/minimal.avo
-    assert_status 0
+    assert_success
     expected="No issues found"
-    assert_stdout_contains "$expected"
-    assert_stderr_empty
+    assert_output --partial "$expected"
+    assert_stderr ""
 }
 
-# Test :: Accept every supported scanner layout and annotation shape
-function test_supported_structures_are_valid() {
+# Accept every supported scanner layout and annotation shape
+function test_supported_structures_are_valid() { # @test
     local expected
     local name
 
@@ -34,15 +32,15 @@ function test_supported_structures_are_valid() {
 
     for name in "${fixtures[@]}"; do
         check_argivo "valid/validation/$name.avo"
-        assert_status 0
+        assert_success
         expected="No issues found"
-        assert_stdout_contains "$expected"
-        assert_stderr_empty
+        assert_output --partial "$expected"
+        assert_stderr ""
     done
 }
 
-# Test :: Reject every malformed structural or semantic declaration
-function test_invalid_declarations_are_rejected() {
+# Reject every malformed structural or semantic declaration
+function test_invalid_declarations_are_rejected() { # @test
     local expected
     local -a names=(
         validation/missing-shebang validation/wrong-shebang validation/missing-main
@@ -94,111 +92,139 @@ function test_invalid_declarations_are_rejected() {
 
     for name in "${names[@]}"; do
         check_argivo "invalid/$name.avo"
-        assert_status 1
+        assert_failure 1
         expected="error:"
-        assert_stdout_contains "$expected"
-        assert_stderr_empty
+        assert_output --partial "$expected"
+        assert_stderr ""
     done
 }
 
-# Test :: Accept declarative option metadata in both supported property orders
-function test_optparam_metadata_orders_are_valid() {
+# Accept declarative option metadata in both supported property orders
+function test_optparam_metadata_orders_are_valid() { # @test
     local expected
 
     check_argivo valid/options/optparams.avo
-    assert_status 0
+    assert_success
     expected="No issues found"
-    assert_stdout_contains "$expected"
-    assert_stderr_empty
+    assert_output --partial "$expected"
+    assert_stderr ""
 }
 
-# Test :: Accept parameter metadata in every supported order
-function test_parameter_metadata_order_is_valid() {
+# Test :: Reject invalid or misplaced optparam exclusion metadata
+function test_optparam_exclusion_metadata_is_validated() { # @test
+    local expected
+    local i
+    local -a fixtures=(
+        optparam-empty-exclusion
+        optparam-invalid-exclusion
+        optparam-duplicate-exclusion
+        optparam-exclusion-after-description
+        optparam-exclusion-before-metadata
+    )
+    local -a diagnostics=(
+        "error: invalid @optparam syntax"
+        "error: invalid @optparam syntax"
+        "error: duplicate @optparam metadata: excl"
+        "error: @optparam metadata cannot follow its description"
+        "error: @optparam excl metadata must immediately precede its description"
+    )
+
+    for ((i = 0; i < ${#fixtures[@]}; i++)); do
+        check_argivo "invalid/options/${fixtures[$i]}.avo"
+        assert_failure 1
+        expected="${diagnostics[$i]}"
+        assert_output --partial "$expected"
+        assert_stderr ""
+    done
+}
+
+# Accept parameter metadata in every supported order
+function test_parameter_metadata_order_is_valid() { # @test
     local expected
 
     check_argivo valid/parameters/parameter-metadata-order.avo
-    assert_status 0
+    assert_success
     expected="No issues found"
-    assert_stdout_contains "$expected"
-    assert_stderr_empty
+    assert_output --partial "$expected"
+    assert_stderr ""
 }
 
-# Test :: Reject a default value declared without a parameter type
-function test_default_without_type_is_rejected() {
+# Reject a default value declared without a parameter type
+function test_default_without_type_is_rejected() { # @test
     local expected
 
     check_argivo invalid/parameters/param-default-without-type.avo
-    assert_status 1
+    assert_failure 1
     expected="error: default value 'item' declared without a parameter type for 'value'"
-    assert_stdout_contains "$expected"
-    assert_stderr_empty
+    assert_output --partial "$expected"
+    assert_stderr ""
 }
 
-# Test :: Preserve function boundaries across multiline quoted strings
-function test_multiline_quote_scanner_preserves_function_boundaries() {
+# Preserve function boundaries across multiline quoted strings
+function test_multiline_quote_scanner_preserves_function_boundaries() { # @test
     local expected
 
     check_argivo valid/validation/scanner-multiline-quotes.avo
-    assert_status 0
+    assert_success
     expected="No issues found"
-    assert_stdout_contains "$expected"
-    assert_stderr_empty
+    assert_output --partial "$expected"
+    assert_stderr ""
 }
 
-# Test :: Reject a function whose name only starts with main
-function test_main_prefix_is_not_a_valid_entry_point() {
+# Reject a function whose name only starts with main
+function test_main_prefix_is_not_a_valid_entry_point() { # @test
     local expected
 
     check_argivo invalid/validation/missing-main-prefix.avo
-    assert_status 1
+    assert_failure 1
     expected="error: missing main function"
-    assert_stdout_contains "$expected"
-    assert_stderr_empty
+    assert_output --partial "$expected"
+    assert_stderr ""
 }
 
-# Test :: Reject deliberate Bash syntax errors
-function test_invalid_bash_is_rejected() {
+# Reject deliberate Bash syntax errors
+function test_invalid_bash_is_rejected() { # @test
     local expected
 
     check_argivo invalid/validation/invalid-bash.avo
-    assert_status 1
+    assert_failure 1
     expected="error: invalid Bash syntax"
-    assert_stdout_contains "$expected"
-    assert_stderr_empty
+    assert_output --partial "$expected"
+    assert_stderr ""
 }
 
-# Test :: Bypass normal checking only when check=false is explicit
-function test_check_false_bypasses_normal_execution_validation() {
+# Bypass normal checking only when check=false is explicit
+function test_check_false_bypasses_normal_execution_validation() { # @test
     local expected
 
     run_argivo invalid/validation/check-disabled-annotation.avo
-    assert_status 0
+    assert_success
     expected=$'checker bypassed\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 
     check_argivo invalid/validation/check-disabled-annotation.avo
-    assert_status 1
+    assert_failure 1
     expected="unsupported annotation or directive"
-    assert_stdout_contains "$expected"
+    assert_output --partial "$expected"
 }
 
-# Test :: Execute an explicit command without main only when checking is disabled
-function test_check_false_missing_main_behaviour() {
+# Execute an explicit command without main only when checking is disabled
+function test_check_false_missing_main_behaviour() { # @test
     local expected
 
     run_argivo invalid/validation/check-disabled-missing-main.avo available
-    assert_status 0
+    assert_success
     expected=$'available\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 
     run_argivo invalid/validation/check-disabled-missing-main.avo
-    assert_status 1
+    assert_failure 1
     expected=$'error: no command provided\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 
     check_argivo invalid/validation/check-disabled-missing-main.avo
-    assert_status 1
+    assert_failure 1
     expected="error: missing main function"
-    assert_stdout_contains "$expected"
+    assert_output --partial "$expected"
 }

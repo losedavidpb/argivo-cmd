@@ -190,10 +190,12 @@ function _argivo::help_option() {
         command="$resolved_command"
     fi
 
-    # Check that the command exists and is public
-    if ! _argivo::is_public_command "$command"; then
-        echo "error: unknown command: $command"
-        return 1
+    # Check that the command is public or a defined main function
+    if [[ "$command" != "main" || -z "${_ARGIVO_COMMANDS[main]:-}" ]]; then
+        if ! _argivo::is_public_command "$command"; then
+            echo "error: unknown command: $command"
+            return 1
+        fi
     fi
 
     local option_cli_name
@@ -244,6 +246,7 @@ function _argivo::help_option() {
     if _argivo::is_command_optparam "$command" "$option"; then
         echo "${_ARGIVO_OPTPARAM_DESCRIPTIONS["$command:$option"]:-No description}"
         _argivo::print_optparam "$command" "$option"
+        _argivo::print_option_help_exclusions "$command" "$option"
         return 0
     fi
 
@@ -586,6 +589,18 @@ function _argivo::print_optparam() {
     printf "  %s  [%s]\n" "$parameter" "$meta"
 }
 
+# Get exclusion groups for an executable or declarative option
+function _argivo::get_option_exclusions() {
+    local command="$1"
+    local option="$2"
+
+    if _argivo::is_command_optparam "$command" "$option"; then
+        printf '%s\n' "${_ARGIVO_OPTPARAM_EXCLUSIONS["$command:$option"]:-}"
+    else
+        printf '%s\n' "${_ARGIVO_EXCLUSIONS[$option]:-}"
+    fi
+}
+
 # Show exclusion groups that contain at least two options of the same command
 function _argivo::print_option_exclusions() {
     local command="$1"
@@ -595,11 +610,13 @@ function _argivo::print_option_exclusions() {
     local -A group_count=()
 
     # Count the number of options in each exclusion group for the command
-    for option in $(_argivo::get_command_options "$command"); do
-        for group in ${_ARGIVO_EXCLUSIONS[$option]:-}; do
+    while read -r option; do
+        [[ -n "$option" ]] || continue
+
+        for group in $(_argivo::get_option_exclusions "$command" "$option"); do
             group_count["$group"]=$((${group_count[$group]:-0} + 1))
         done
-    done
+    done < <(_argivo::get_command_cli_options "$command")
 
     local heading_shown=false
 
@@ -616,13 +633,15 @@ function _argivo::print_option_exclusions() {
         local -a members=()
 
         # Options that belong to the current exclusion group
-        for option in $(_argivo::get_command_options "$command"); do
-            for member in ${_ARGIVO_EXCLUSIONS[$option]:-}; do
+        while read -r option; do
+            [[ -n "$option" ]] || continue
+
+            for member in $(_argivo::get_option_exclusions "$command" "$option"); do
                 if [[ "$member" == "$group" ]]; then
                     members+=("--$(_argivo::get_option_cli_name "$option")")
                 fi
             done
-        done
+        done < <(_argivo::get_command_cli_options "$command")
 
         printf "  %-20s %s\n" "@$group" "${members[*]}"
     done
@@ -638,20 +657,20 @@ function _argivo::print_option_help_exclusions() {
     local heading_shown=false
 
     # Inspect only the exclusion groups declared by the selected option
-    for group in ${_ARGIVO_EXCLUSIONS[$option]:-}; do
+    for group in $(_argivo::get_option_exclusions "$command" "$option"); do
         local -a siblings=()
 
         # Collect other options of the same command that share the group
         while read -r sibling; do
             [[ -z "$sibling" || "$sibling" == "$option" ]] && continue
 
-            for sibling_group in ${_ARGIVO_EXCLUSIONS[$sibling]:-}; do
+            for sibling_group in $(_argivo::get_option_exclusions "$command" "$sibling"); do
                 if [[ "$sibling_group" == "$group" ]]; then
                     siblings+=("--$(_argivo::get_option_cli_name "$sibling")")
                     break
                 fi
             done
-        done <<< "$(_argivo::get_command_options "$command")"
+        done <<< "$(_argivo::get_command_cli_options "$command")"
 
         ((${#siblings[@]} > 0)) || continue
 

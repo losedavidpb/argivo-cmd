@@ -156,25 +156,6 @@ fi
 # shellcheck source=/dev/null
 source "$_script"
 
-# Check whether a token is a valid negative value for a numeric parameter type
-function _argivo::is_negative_numeric_parameter() {
-    # A parameter type and candidate value are required
-    (($# == 2)) || return 1
-
-    # Store the declared type and candidate token
-    local type="$1"
-    local value="$2"
-
-    # Positive values never need option-token disambiguation
-    [[ "$value" == -* ]] || return 1
-
-    # Delegate acceptance to the validator for supported numeric types
-    case "$type" in
-        number|integer|float) "argivo::is_${type}" "$value" ;;
-        *) return 1 ;;
-    esac
-}
-
 # Temporary variables used to build the complete execution plan
 declare -A _executed_exclusions=()
 declare -a _planned_commands=()
@@ -192,6 +173,14 @@ if (($# == 0)); then
     else
         echo "error: no command provided"
         exit 1
+    fi
+
+# Leading options belong to main when it exists
+elif [[ "$1" == -* ]]; then
+    if [[ "$1" != "--help" && "$1" != "-h" ]]; then
+        if declare -F main >/dev/null; then
+            set -- main "$@"
+        fi
     fi
 fi
 
@@ -467,11 +456,17 @@ while (($# > 0)); do
         _is_optparam=false
         _argivo::is_command_optparam "$_cmd" "$_option_name" && _is_optparam=true
 
-        # Declarative options only require a public parent command
+        # Check whether the option belongs to a valid command
         _option_is_valid=true
 
-        # Option is not valid as command is not public
-        if ! _argivo::is_public_command "$_cmd"; then
+        # Main only supports declarative options
+        if [[ "$_cmd" == "main" ]]; then
+            if ! $_is_optparam; then
+                _option_is_valid=false
+            fi
+
+        # Other commands must be public
+        elif ! _argivo::is_public_command "$_cmd"; then
             _option_is_valid=false
 
         # Executable handlers must also belong to the parent and exist
@@ -551,6 +546,18 @@ while (($# > 0)); do
 
             # Keep the resolved value isolated to the current command occurrence
             _current_optparam_values["$_option_name"]="$_value"
+
+            # Declarative and executable options share exclusion groups
+            # within the current command occurrence
+            for _group in ${_ARGIVO_OPTPARAM_EXCLUSIONS["$_cmd:$_option_name"]:-}; do
+                if [[ -n "${_current_option_exclusions[$_group]:-}" ]]; then
+                    echo "error: option exclusion group conflict for command '$_cmd': $_group"
+                    exit 1
+                fi
+
+                _current_option_exclusions["$_group"]=1
+            done
+
             continue
         fi
 

@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+# @optparam json type=boolean JSON output. excl=format
+function render() {
+    :;
+}

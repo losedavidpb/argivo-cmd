@@ -1,0 +1,10 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @desc Main declarative options.
+# @param input type=text default=default optional Input value.
+# @optparam verbose type=boolean Enable verbose output.
+# @optparam count type=integer default=2 Execution count.
+function main() {
+    printf 'input=%s:verbose=%s:count=%s\n' "$1" "$2" "$3";
+}

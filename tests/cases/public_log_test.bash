@@ -1,41 +1,39 @@
 #!/usr/bin/env bash
 #
-# public_log_test.bash - deterministic logging utility tests for argivo-cmd
+# public_log_test.bash - deterministic logging utility tests for argivo
 
-set -Eeuo pipefail
+load ../test.bash
 
-suite "Public logging utility"
-
-# Test :: Format deterministic stdout log entries
-function test_stdout_logging() {
+# Format deterministic stdout log entries
+function test_stdout_logging() { # @test
     local expected
 
     run_argivo valid/public/public-log.avo stdout_log INFO "hello world"
-    assert_status 0
+    assert_success
     expected=$'[INFO] 2000-01-02 03:04:05 : hello world\n'
-    assert_stdout "$expected"
-    assert_stderr_empty
+    assert_output "$expected"
+    assert_stderr ""
 }
 
-# Test :: Append file log entries in order to paths containing spaces
-function test_file_logging() {
+# Append file log entries in order to paths containing spaces
+function test_file_logging() { # @test
     local expected
     local path="$TEST_TMPDIR/log file.txt"
 
     run_argivo valid/public/public-log.avo file_log "$path" first file_log "$path" second
-    assert_status 0
-    assert_stdout_empty
+    assert_success
+    assert_output ""
 
-    run cat "$path"
+    run --separate-stderr --keep-empty-lines cat "$path"
     expected=$'[INFO] 2000-01-02 03:04:05 : first\n[INFO] 2000-01-02 03:04:05 : second\n'
-    assert_stdout "$expected"
+    assert_output "$expected"
 }
 
-# Test :: Return failure for invalid destinations and arity
-function test_logging_failures() {
+# Return failure for invalid destinations and arity
+function test_logging_failures() { # @test
     run_argivo valid/public/public-log.avo file_log "$TEST_TMPDIR/missing/log" message
-    assert_status 1
+    assert_failure 1
 
     run_argivo valid/public/public-log.avo invalid_log
-    assert_status 1
+    assert_failure 1
 }

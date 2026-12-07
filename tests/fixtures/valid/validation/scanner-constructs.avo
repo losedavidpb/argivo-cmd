@@ -1,5 +1,6 @@
 #!/usr/bin/env argivo
 # shellcheck shell=bash
+# shellcheck disable=SC2034
 
 function main() {
     local value="${1:-{default}}"

@@ -165,7 +165,7 @@ function _argivo::validate_script_semantics() {
             _argivo::start_function_section "$line" is_function_section waiting_for_open_brace brace_depth
 
             # Validate function
-            _argivo::validate_main_function_annotations "$function_name" requires exclusions "$hidden" "$alias" "$option" optparams || return 1
+            _argivo::validate_main_function_annotations "$function_name" requires exclusions "$hidden" "$alias" "$option" || return 1
             _argivo::validate_visibility_annotations "$function_name" "$hidden" "$alias" || return 1
             _argivo::validate_option_annotations "$function_name" "$option" "$hidden" "$alias" requires || return 1
             _argivo::validate_name_not_reserved "$function_name" help || return 1
@@ -541,6 +541,7 @@ function _argivo::validate_optparam_syntax() {
     # Track metadata names and the boundary where the description starts
     local -A seen=()
     local description_started=false
+    local exclusion_seen=false
     local i token metadata_name
 
     for ((i = 1; i < ${#parts[@]}; i++)); do
@@ -549,7 +550,7 @@ function _argivo::validate_optparam_syntax() {
 
         # Recognised metadata cannot resume after description text
         if $description_started; then
-            if [[ "$token" == type=* || "$token" == default=* ]]; then
+            if [[ "$token" == type=* || "$token" == default=* || "$token" == excl=* ]]; then
                 echo "error: @optparam metadata cannot follow its description"
                 return 1
             fi
@@ -560,6 +561,11 @@ function _argivo::validate_optparam_syntax() {
         # Validate the restricted metadata prefix before the description
         case "$token" in
             type=*)
+                if $exclusion_seen; then
+                    echo "error: @optparam excl metadata must immediately precede its description"
+                    return 1
+                fi
+
                 # Check type syntax
                 if ! [[ "$token" =~ $_ARGIVO_REGEX_TYPE_TOKEN ]]; then
                     echo "error: invalid @optparam syntax"
@@ -570,6 +576,11 @@ function _argivo::validate_optparam_syntax() {
             ;;
 
             default=*)
+                if $exclusion_seen; then
+                    echo "error: @optparam excl metadata must immediately precede its description"
+                    return 1
+                fi
+
                 # Check default syntax
                 if ! [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
                     echo "error: invalid @optparam syntax"
@@ -577,6 +588,17 @@ function _argivo::validate_optparam_syntax() {
                 fi
 
                 metadata_name="default"
+            ;;
+
+            excl=*)
+                # Check exclusion-group syntax
+                if ! [[ "$token" =~ $_ARGIVO_REGEX_EXCL_TOKEN ]]; then
+                    echo "error: invalid @optparam syntax"
+                    return 1
+                fi
+
+                metadata_name="excl"
+                exclusion_seen=true
             ;;
 
             optional)
@@ -758,12 +780,11 @@ function _argivo::validate_main_function_annotations() {
     local hidden="$4"
     local alias="$5"
     local option="$6"
-    local -n option_parameters="$7"
 
     # These requirements are only applied on the main function
     if [[ "$function_name" == "main" ]]; then
-        if [[ -n "${required[*]}" || -n "${excluded[*]}" || "$hidden" == true || -n "$alias" || -n "$option" || ${#option_parameters[@]} -gt 0 ]]; then
-            echo "error: main function cannot use @alias, @req, @excl, @hidden, @option or @optparam"
+        if [[ -n "${required[*]}" || -n "${excluded[*]}" || "$hidden" == true || -n "$alias" || -n "$option" ]]; then
+            echo "error: main function cannot use @alias, @req, @excl, @hidden or @option"
             return 1
         fi
     fi
