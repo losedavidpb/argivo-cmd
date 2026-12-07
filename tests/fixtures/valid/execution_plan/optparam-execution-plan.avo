@@ -1,0 +1,37 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function _trace() {
+    printf '%s\n' "$1" >>"$TEST_TMPDIR/optparam-trace";
+}
+
+function main() {
+    _trace main;
+}
+
+# @optparam refresh type=boolean
+function prepare() {
+    _trace "prepare:$1";
+}
+
+function good() {
+    _trace good;
+}
+
+# @req prepare
+# @param name
+# @optparam clean type=boolean
+# @optparam workers type=natural default=2
+function deploy() {
+    _trace "deploy:$1:$2:$3";
+}
+
+# @optparam enabled type=boolean
+function failing() {
+    _trace "failing:$1";
+}
+
+# @option failing
+function fail() {
+    _trace 'handler:fail'; return 7;
+}

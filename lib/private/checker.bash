@@ -40,17 +40,20 @@ function _argivo::check() {
     # Check that the script is a valid argivo script
     _argivo::validate_script_structure "$script" || return 1
     _argivo::validate_script_semantics "$script" || return 1
+    _argivo::validate_optparam_cli_names || return 1
     _argivo::validate_internal_command_requirements || return 1
     _argivo::validate_command_dependencies || return 1
 
     # Show validation results if verbose is active
     if [[ "$verbose" == "true" ]]; then
-        echo
         echo "✓ Script structure and entry point are valid"
+        echo "✓ Bash syntax is valid"
         echo "✓ Directives and annotations are valid"
-        echo "✓ Command names and aliases are unique"
-        echo "✓ Command dependencies are valid"
-        echo "✓ Parameter definitions are valid"
+        echo "✓ Function names and aliases are valid and unique"
+        echo "✓ Parameter and declarative option definitions are valid"
+        echo "✓ Declarative option names have no CLI conflicts"
+        echo "✓ Internal command argument requirements are satisfied"
+        echo "✓ No circular command dependencies detected"
 
         echo
         echo "No issues found"
@@ -118,12 +121,14 @@ function _argivo::validate_script_semantics() {
     local -A exclusions=()
     local -A requires=()
     local -A parameters=()
+    local -A optparams=()
 
     # Flags to track the state of the annotations
     local pending_annotations=false
     local hidden=false
     local alias=""
     local option=""
+    local seen_optparam=false
 
     local line
 
@@ -143,8 +148,7 @@ function _argivo::validate_script_semantics() {
         previous_quote_state="$quote_state"
 
         # Update brace depth and detect when the current function body ends
-        _argivo::update_function_section "$line" \
-            is_function_section brace_depth quote_state
+        _argivo::update_function_section "$line" is_function_section brace_depth quote_state
 
         # Ignore declarations inside multiline quoted strings
         [[ -n "$previous_quote_state" ]] && continue
@@ -161,7 +165,7 @@ function _argivo::validate_script_semantics() {
             _argivo::start_function_section "$line" is_function_section waiting_for_open_brace brace_depth
 
             # Validate function
-            _argivo::validate_main_function_annotations "$function_name" requires exclusions "$hidden" "$alias" "$option" || return 1
+            _argivo::validate_main_function_annotations "$function_name" requires exclusions "$hidden" "$alias" "$option" optparams || return 1
             _argivo::validate_visibility_annotations "$function_name" "$hidden" "$alias" || return 1
             _argivo::validate_option_annotations "$function_name" "$option" "$hidden" "$alias" requires || return 1
             _argivo::validate_name_not_reserved "$function_name" help || return 1
@@ -178,6 +182,8 @@ function _argivo::validate_script_semantics() {
             exclusions=()
             requires=()
             parameters=()
+            optparams=()
+            seen_optparam=false
 
             # Reset the annotation declaration
             # registry for the next function
@@ -222,11 +228,26 @@ function _argivo::validate_script_semantics() {
 
                     # Check @param requirements
                     _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
+                    _argivo::validate_parameter_order "$seen_optparam" || return 1
                     _argivo::validate_required_value "$annotation" "$value" || return 1
                     _argivo::validate_parameter_syntax "$value" || return 1
                     _argivo::register_unique_value parameters "$parameter" || return 1
                     _argivo::validate_parameter_type "$value" || return 1
                     _argivo::validate_parameter_default "$value" "$parameter" || return 1
+                ;;
+
+                optparam)
+                    local optparam="${value%%[[:space:]]*}"
+
+                    # Check @optparam requirements
+                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
+                    _argivo::validate_required_value "$annotation" "$value" || return 1
+                    _argivo::validate_optparam_syntax "$value" || return 1
+                    _argivo::register_unique_value optparams "$optparam" || return 1
+                    _argivo::validate_name_not_reserved "$optparam" help || return 1
+                    _argivo::validate_optparam_metadata "$value" "$optparam" || return 1
+
+                    seen_optparam=true
                 ;;
 
                 alias)
@@ -325,6 +346,19 @@ function _argivo::validate_declaration_section() {
     return 0
 }
 
+# Require ordinary parameters before declarative option parameters
+function _argivo::validate_parameter_order() {
+    local optparam_declared="$1"
+
+    # Parameters need to always be declared before option parameters
+    if [[ "$optparam_declared" == "true" ]]; then
+        echo "error: @param cannot be declared after @optparam"
+        return 1
+    fi
+
+    return 0
+}
+
 # Check that the passed annotation has a value
 function _argivo::validate_required_value() {
     local name="$1"
@@ -374,7 +408,7 @@ function _argivo::validate_parameter_syntax() {
     local value="$1"
 
     # Validate the parameter name and general annotation shape
-    if ! [[ "$value" =~ $_ARGIVO_REGEX_PARAM_SYNTAX ]]; then
+    if ! [[ "$value" =~ $_ARGIVO_REGEX_TYPED_ANNOTATION_SYNTAX ]]; then
         echo "error: invalid @param syntax"
         return 1
     fi
@@ -395,32 +429,37 @@ function _argivo::validate_parameter_syntax() {
         # Check for metadata tokens and validate their syntax
         case "$token" in
             type=*)
-                [[ "$token" =~ $_ARGIVO_REGEX_PARAM_TYPE_TOKEN ]] || {
+                # Check type syntax
+                if ! [[ "$token" =~ $_ARGIVO_REGEX_TYPE_TOKEN ]]; then
                     echo "error: invalid @param syntax"
                     return 1
-                }
+                fi
 
                 metadata_name="type"
             ;;
 
             default=*)
-                [[ "$token" =~ $_ARGIVO_REGEX_PARAM_DEFAULT_TOKEN ]] || {
+                # Check default syntax
+                if ! [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
                     echo "error: invalid @param syntax"
                     return 1
-                }
+                fi
 
                 metadata_name="default"
             ;;
 
             optional)
+                # Optional is declared without an assignation
                 metadata_name="optional"
             ;;
 
+            # Token is not supported in Argivo
             *=*)
                 echo "error: invalid @param syntax"
                 return 1
             ;;
 
+            # The first non-metadata token marks the start of the description
             *)
                 break
             ;;
@@ -439,7 +478,7 @@ function _argivo::validate_parameter_syntax() {
 }
 
 # Return one parameter metadata value declared before its description
-function _argivo::get_parameter_metadata() {
+function _argivo::get_typed_metadata() {
     local value="$1"
     local requested="$2"
 
@@ -449,11 +488,13 @@ function _argivo::get_parameter_metadata() {
 
     local i token
 
-    # Search only the metadata prefix; the first description token ends it
+    # Search only the metadata prefix, as the first description
+    # token ends the operation
     for ((i = 1; i < ${#parts[@]}; i++)); do
         token="${parts[$i]}"
 
-        if [[ "$token" =~ $_ARGIVO_REGEX_PARAM_TYPE_TOKEN ]]; then
+        # Check for token "type"
+        if [[ "$token" =~ $_ARGIVO_REGEX_TYPE_TOKEN ]]; then
             if [[ "$requested" == "type" ]]; then
                 printf '%s\n' "${BASH_REMATCH[1]}"
                 return 0
@@ -462,7 +503,8 @@ function _argivo::get_parameter_metadata() {
             continue
         fi
 
-        if [[ "$token" =~ $_ARGIVO_REGEX_PARAM_DEFAULT_TOKEN ]]; then
+        # Check for token "default"
+        if [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
             if [[ "$requested" == "default" ]]; then
                 printf '%s\n' "${BASH_REMATCH[1]}"
                 return 0
@@ -471,11 +513,195 @@ function _argivo::get_parameter_metadata() {
             continue
         fi
 
+        # Optional is declared without an assignation
         [[ "$token" == "optional" ]] && continue
+
+        # Stop searching when the first description
+        # token is encountered
         break
     done
 
     return 1
+}
+
+# Validate the restricted metadata grammar for declarative command options
+function _argivo::validate_optparam_syntax() {
+    local value="$1"
+
+    # Validate the option name and general annotation shape
+    if ! [[ "$value" =~ $_ARGIVO_REGEX_TYPED_ANNOTATION_SYNTAX ]]; then
+        echo "error: invalid @optparam syntax"
+        return 1
+    fi
+
+    # Split the annotation into its name, metadata, and description tokens
+    local -a parts=()
+    read -r -a parts <<< "$value"
+
+    # Track metadata names and the boundary where the description starts
+    local -A seen=()
+    local description_started=false
+    local i token metadata_name
+
+    for ((i = 1; i < ${#parts[@]}; i++)); do
+        token="${parts[$i]}"
+        metadata_name=""
+
+        # Recognised metadata cannot resume after description text
+        if $description_started; then
+            if [[ "$token" == type=* || "$token" == default=* ]]; then
+                echo "error: @optparam metadata cannot follow its description"
+                return 1
+            fi
+
+            continue
+        fi
+
+        # Validate the restricted metadata prefix before the description
+        case "$token" in
+            type=*)
+                # Check type syntax
+                if ! [[ "$token" =~ $_ARGIVO_REGEX_TYPE_TOKEN ]]; then
+                    echo "error: invalid @optparam syntax"
+                    return 1
+                fi
+
+                metadata_name="type"
+            ;;
+
+            default=*)
+                # Check default syntax
+                if ! [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
+                    echo "error: invalid @optparam syntax"
+                    return 1
+                fi
+
+                metadata_name="default"
+            ;;
+
+            optional)
+                # Optional is reserved for command parameters, as @optparam
+                # needs to allways be declared with default
+                echo "error: unsupported @optparam property: optional"
+                return 1
+            ;;
+
+            # Token is not supported in Argivo
+            *=*)
+                echo "error: unsupported @optparam property: ${token%%=*}"
+                return 1
+            ;;
+
+            # The first non-metadata token marks the start of the description
+            *)
+                description_started=true
+                continue
+            ;;
+        esac
+
+        # Each supported metadata property may only appear once
+        if [[ -n "${seen[$metadata_name]:-}" ]]; then
+            echo "error: duplicate @optparam metadata: $metadata_name"
+            return 1
+        fi
+
+        seen["$metadata_name"]=1
+    done
+
+    return 0
+}
+
+# Enforce boolean semantics and validate non-boolean defaults
+function _argivo::validate_optparam_metadata() {
+    local value="$1"
+    local optparam="$2"
+    local type=""
+    local default=""
+
+    # The declared identifier must also produce a valid long option name
+    if [[ ! "$(_argivo::get_option_cli_name "$optparam")" =~ ^[a-zA-Z][a-zA-Z0-9-]*$ ]]; then
+        echo "error: invalid @optparam name: $optparam"
+        return 1
+    fi
+
+    # Resolve the shared typed-value metadata before applying optparam rules
+    type="$(_argivo::get_typed_metadata "$value" type 2>/dev/null || true)"
+    default="$(_argivo::get_typed_metadata "$value" default 2>/dev/null || true)"
+
+    # Boolean optparams use presence semantics and canonical true/false values
+    if [[ "$type" == "boolean" ]]; then
+        if [[ -n "$default" ]]; then
+            echo "error: boolean @optparam '$optparam' cannot declare a default"
+            return 1
+        fi
+
+        return 0
+    fi
+
+    # Non-boolean types use the established public validator registry
+    if [[ -n "$type" ]] && ! declare -F "argivo::is_$type" >/dev/null; then
+        echo "error: unknown parameter type: $type"
+        return 1
+    fi
+
+    # Every non-boolean declarative option needs an initial value
+    if [[ -z "$default" ]]; then
+        echo "error: non-boolean @optparam '$optparam' requires a default"
+        return 1
+    fi
+
+    # Typed defaults must satisfy the same validator as supplied values
+    if [[ -n "$type" ]] && ! "argivo::is_$type" "$default"; then
+        echo "error: invalid default value '$default' for @optparam '$optparam'"
+        return 1
+    fi
+
+    return 0
+}
+
+# Reject CLI names that would make command or option resolution ambiguous
+function _argivo::validate_optparam_cli_names() {
+    local command optparam cli_name candidate alias target
+
+    # Inspect every declarative option in its parent command namespace
+    for command in "${!_ARGIVO_OPTPARAMS[@]}"; do
+        for optparam in ${_ARGIVO_OPTPARAMS[$command]}; do
+            cli_name="$(_argivo::get_option_cli_name "$optparam")"
+
+            # Command names occupy the same bare token namespace
+            for candidate in "${!_ARGIVO_COMMANDS[@]}"; do
+                if [[ "$cli_name" == "$candidate" ]]; then
+                    echo "error: declarative option '$cli_name' conflicts with command '$candidate'"
+                    return 1
+                fi
+            done
+
+            # Sibling executable handlers share the long-option namespace
+            for candidate in "${!_ARGIVO_OPTIONS[@]}"; do
+                [[ "${_ARGIVO_OPTIONS[$candidate]}" == "$command" ]] || continue
+
+                if [[ "$cli_name" == "$(_argivo::get_option_cli_name "$candidate")" ]]; then
+                    echo "error: duplicate option name for command '$command': $cli_name"
+                    return 1
+                fi
+            done
+
+            # Command aliases and sibling handler aliases must remain unambiguous
+            for alias in "${!_ARGIVO_ALIASES[@]}"; do
+                target="${_ARGIVO_ALIASES[$alias]}"
+
+                # Check for conflicts with command aliases and sibling option aliases
+                if [[ "$cli_name" == "$alias" ]]; then
+                    if [[ -n "${_ARGIVO_COMMANDS[$target]:-}" ]] || [[ "${_ARGIVO_OPTIONS[$target]:-}" == "$command" ]]; then
+                        echo "error: declarative option '$cli_name' conflicts with alias '$alias'"
+                        return 1
+                    fi
+                fi
+            done
+        done
+    done
+
+    return 0
 }
 
 # Validate an Argivo directive value
@@ -496,6 +722,7 @@ function _argivo::validate_directive_value() {
             _argivo::validate_version_compatibility "$value" || return 1
         ;;
 
+        # Directive is not currently supported in Argivo
         *)
             echo "error: unsupported @$annotation directive: $directive"
             return 1
@@ -531,11 +758,12 @@ function _argivo::validate_main_function_annotations() {
     local hidden="$4"
     local alias="$5"
     local option="$6"
+    local -n option_parameters="$7"
 
     # These requirements are only applied on the main function
     if [[ "$function_name" == "main" ]]; then
-        if [[ -n "${required[*]}" || -n "${excluded[*]}" || "$hidden" == true || -n "$alias" || -n "$option" ]]; then
-            echo "error: main function cannot use @alias, @req, @excl, @hidden or @option"
+        if [[ -n "${required[*]}" || -n "${excluded[*]}" || "$hidden" == true || -n "$alias" || -n "$option" || ${#option_parameters[@]} -gt 0 ]]; then
+            echo "error: main function cannot use @alias, @req, @excl, @hidden, @option or @optparam"
             return 1
         fi
     fi
@@ -615,8 +843,7 @@ function _argivo::validate_internal_command_requirements() {
         for required in ${_ARGIVO_REQUIRES[$command]}; do
             visibility=""
 
-            # Hidden and private requirements cannot be provided
-            # directly by the user
+            # Hidden and private requirements cannot be provided directly by the user
             if [[ "${_ARGIVO_HIDDEN[$required]:-false}" == "true" ]]; then
                 visibility="hidden"
             elif [[ "$required" == _* || "$required" == argivo::* ]]; then
@@ -625,14 +852,13 @@ function _argivo::validate_internal_command_requirements() {
                 continue
             fi
 
-            # Collect arguments that cannot be inferred automatically
             missing_params=()
 
+            # Collect arguments that cannot be inferred automatically
             for param in ${_ARGIVO_PARAMS[$required]:-}; do
                 key="$required:$param"
 
-                if [[ -z "${_ARGIVO_PARAM_DEFAULTS[$key]:-}" &&
-                      "${_ARGIVO_PARAM_OPTIONAL[$key]:-false}" != "true" ]]; then
+                if [[ -z "${_ARGIVO_PARAM_DEFAULTS[$key]:-}" && "${_ARGIVO_PARAM_OPTIONAL[$key]:-false}" != "true" ]]; then
                     missing_params+=("$param")
                 fi
             done
@@ -676,7 +902,7 @@ function _argivo::validate_parameter_type() {
     local type
 
     # Validate the declared type when the annotation provides one
-    if type="$(_argivo::get_parameter_metadata "$value" type)"; then
+    if type="$(_argivo::get_typed_metadata "$value" type)"; then
         local validator="argivo::is_$type"
 
         # There must be a public function associated
@@ -697,10 +923,10 @@ function _argivo::validate_parameter_default() {
     local default
 
     # Defaults require a declared type and must satisfy its validator
-    if default="$(_argivo::get_parameter_metadata "$value" default)"; then
+    if default="$(_argivo::get_typed_metadata "$value" default)"; then
         local type
 
-        if type="$(_argivo::get_parameter_metadata "$value" type)"; then
+        if type="$(_argivo::get_typed_metadata "$value" type)"; then
             local validator="argivo::is_$type"
 
             # The default value must be valid for the

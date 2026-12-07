@@ -11,22 +11,22 @@ function test_validator_discovery_safety() {
     local type
 
     for type in text number natural integer float boolean path file directory command; do
-        run_argivo valid/public-type.avo valid_type "$type"
+        run_argivo valid/public/public-type.avo valid_type "$type"
         assert_status 0
     done
 
     for type in type "bad-name" "argivo::error" unknown; do
-        run_argivo valid/public-type.avo valid_type "$type"
+        run_argivo valid/public/public-type.avo valid_type "$type"
         assert_status 1
     done
 }
 
 # Test :: Dispatch generic type validation
 function test_generic_type_dispatch() {
-    run_argivo valid/public-type.avo type_check TRUE boolean
+    run_argivo valid/public/public-type.avo type_check TRUE boolean
     assert_status 0
 
-    run_argivo valid/public-type.avo type_check value unknown
+    run_argivo valid/public/public-type.avo type_check value unknown
     assert_status 1
 }
 
@@ -34,7 +34,7 @@ function test_generic_type_dispatch() {
 function test_concrete_validators() {
     mkdir "$TEST_TMPDIR/directory" && : >"$TEST_TMPDIR/file"
 
-    run_argivo valid/public-type.avo validate_empty_text
+    run_argivo valid/public/public-type.avo validate_empty_text
     assert_status 0
 
     local -a accepted=(
@@ -53,7 +53,7 @@ function test_concrete_validators() {
 
     for row in "${accepted[@]}"; do
         IFS='|' read -r type value <<<"$row"
-        run_argivo valid/public-type.avo validate "$type" "$value"
+        run_argivo valid/public/public-type.avo validate "$type" "$value"
         assert_status 0
     done
 
@@ -71,14 +71,14 @@ function test_concrete_validators() {
 
     for row in "${rejected[@]}"; do
         IFS='|' read -r type value <<<"$row"
-        run_argivo valid/public-type.avo validate "$type" "$value"
+        run_argivo valid/public/public-type.avo validate "$type" "$value"
         assert_status 1
     done
 
     local command
 
     for command in negative_number negative_integer negative_float; do
-        run_argivo valid/public-type.avo "$command"
+        run_argivo valid/public/public-type.avo "$command"
         assert_status 0
     done
 }
@@ -103,7 +103,7 @@ function test_type_invalid_arity() {
     )
 
     for helper in "${operations[@]}"; do
-        run_argivo valid/public-type.avo invalid_arity "$helper"
+        run_argivo valid/public/public-type.avo invalid_arity "$helper"
         assert_status 1
     done
 }

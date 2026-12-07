@@ -12,67 +12,91 @@ function _run_input() {
     shift
 
     local fixture_path
-    fixture_path="$(fixture valid/public-input.avo)"
+    fixture_path="$(fixture valid/public/public-input.avo)"
 
-    run bash -c 'printf "%s" "$1" | "$2" "$3" "${@:4}"' _ "$input" "$ARGIVO_TEST_BIN" "$fixture_path" "$@"
+    run bash -c 'printf "%s" "$1" | "$2" "$3" "${@:4}"' \
+        _ "$input" "$ARGIVO_TEST_BIN" "$fixture_path" "$@"
 }
 
 # Test :: Read plain, defaulted, and retried prompt input
 function test_prompt_input() {
+    local expected
+
     _run_input $'hello world\n' prompt_plain
     assert_status 0
-    assert_stdout $'hello world\n'
+    expected=$'hello world\n'
+    assert_stdout "$expected"
 
     _run_input $'\n' prompt_default
     assert_status 0
-    assert_stdout $'4\n'
+    expected=$'4\n'
+    assert_stdout "$expected"
 
     _run_input $'bad\n5\n' prompt_default
     assert_status 0
-    assert_stdout $'5\n'
-    assert_stderr_contains "value must be of type natural"
+    expected=$'5\n'
+    assert_stdout "$expected"
+    expected="value must be of type natural"
+    assert_stderr_contains "$expected"
 }
 
 # Test :: Reject invalid prompt configuration and EOF
 function test_prompt_failures() {
+    local expected
+
     _run_input "" prompt_plain
     assert_status 1
 
     _run_input $'x\n' prompt_unknown
     assert_status 1
-    assert_stderr_contains "unknown input type"
+    expected="unknown input type"
+    assert_stderr_contains "$expected"
 
     _run_input $'x\n' prompt_bad_default
     assert_status 1
-    assert_stderr_contains "default value must be of type natural"
+    expected="default value must be of type natural"
+    assert_stderr_contains "$expected"
 }
 
 # Test :: Read secrets with confirmation and retry mismatches
 function test_secret_input() {
+    local expected
+
     _run_input $'secret\n' secret_plain
     assert_status 0
-    assert_stdout $'secret\n'
+    expected=$'secret\n'
+    assert_stdout "$expected"
 
     _run_input $'one\ntwo\nmatch\nmatch\n' secret_confirm
     assert_status 0
-    assert_stdout $'match\n'
-    assert_stderr_contains "does not match confirmation"
+    expected=$'match\n'
+    assert_stdout "$expected"
+    expected="does not match confirmation"
+    assert_stderr_contains "$expected"
 }
 
 # Test :: Normalise confirmation and retry invalid responses
 function test_confirmation_input() {
+    local expected
+
     _run_input $'maybe\nY\n' confirm_value
     assert_status 0
-    assert_stdout $'y\n'
-    assert_stderr_contains "enter y or n"
+    expected=$'y\n'
+    assert_stdout "$expected"
+    expected="enter y or n"
+    assert_stderr_contains "$expected"
 }
 
 # Test :: Select a menu entry after invalid and out-of-range values
 function test_selection_input() {
+    local expected
+
     _run_input $'x\n9\n2\n' select_value
     assert_status 0
-    assert_stdout $'beta\n'
-    assert_stderr_contains "select an option between 1 and 3"
+    expected=$'beta\n'
+    assert_stdout "$expected"
+    expected="select an option between 1 and 3"
+    assert_stderr_contains "$expected"
 }
 
 # Test :: Reject invalid input utility arity without waiting

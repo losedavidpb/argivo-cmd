@@ -1,0 +1,16 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+# @optparam d type=boolean
+function release() {
+    :;
+}
+
+# @alias d
+function deploy() {
+    :;
+}

@@ -22,12 +22,10 @@ declare -A _ARGIVO_DIRECTIVES
 declare -A _ARGIVO_FUNCTIONS
 declare -A _ARGIVO_COMMANDS
 
-# Command options, keyed by their function name and canonical parent command
-declare -A _ARGIVO_OPTIONS
-
 # Annotations for user-defined functions
 declare -A _ARGIVO_DESCRIPTIONS
 declare -A _ARGIVO_PARAMS
+declare -A _ARGIVO_OPTIONS
 declare -A _ARGIVO_ALIASES
 declare -A _ARGIVO_EXAMPLES
 declare -A _ARGIVO_EXCLUSIONS
@@ -39,6 +37,12 @@ declare -A _ARGIVO_PARAM_TYPES
 declare -A _ARGIVO_PARAM_DEFAULTS
 declare -A _ARGIVO_PARAM_OPTIONAL
 declare -A _ARGIVO_PARAM_DESCRIPTIONS
+
+# Declarative command options, ordered by parent command
+declare -A _ARGIVO_OPTPARAMS
+declare -A _ARGIVO_OPTPARAM_TYPES
+declare -A _ARGIVO_OPTPARAM_DEFAULTS
+declare -A _ARGIVO_OPTPARAM_DESCRIPTIONS
 
 # Parse the script and populate the internal metadata
 # shellcheck disable=SC2034
@@ -69,6 +73,7 @@ function _argivo::parse_script() {
 
     # Function annotations
     local curr_params=()
+    local curr_optparams=()
     local curr_examples=()
     local curr_exclusions=()
     local curr_requires=()
@@ -78,6 +83,9 @@ function _argivo::parse_script() {
     local -A curr_param_types=()
     local -A curr_param_defaults=()
     local -A curr_param_optional=()
+    local -A curr_optparam_descr=()
+    local -A curr_optparam_types=()
+    local -A curr_optparam_defaults=()
 
     local line
 
@@ -171,18 +179,18 @@ function _argivo::parse_script() {
 
                 local i
 
-                # Properties of the parameter
+                # Properties for parameters
                 for ((i = 0; i < ${#parts[@]}; i++)); do
                     local token="${parts[$i]}"
 
                     # Type comment
-                    if [[ "$token" =~ $_ARGIVO_REGEX_PARAM_TYPE_TOKEN ]]; then
+                    if [[ "$token" =~ $_ARGIVO_REGEX_TYPE_TOKEN ]]; then
                         param_type="${BASH_REMATCH[1]}"
                         continue
                     fi
 
                     # Default comment
-                    if [[ "$token" =~ $_ARGIVO_REGEX_PARAM_DEFAULT_TOKEN ]]; then
+                    if [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
                         param_default="${BASH_REMATCH[1]}"
                         continue
                     fi
@@ -204,6 +212,53 @@ function _argivo::parse_script() {
                 curr_param_types["$param_name"]="$param_type"
                 curr_param_defaults["$param_name"]="$param_default"
                 curr_param_optional["$param_name"]="$param_optional"
+            fi
+
+            continue
+        fi
+
+        # Check for option parameter comments in the form of:
+        # @param name [type=value] [default=value] Description
+        if [[ "$line" =~ $_ARGIVO_REGEX_OPTPARAM ]]; then
+            is_directive_section=false
+
+            # Annotations must only be used before the function declaration
+            if [[ "$is_function_section" == false ]]; then
+                read -r -a parts <<< "${BASH_REMATCH[2]}"
+
+                param_descr=""
+                param_name="${BASH_REMATCH[1]}"
+                param_type=""
+                param_default=""
+
+                local i
+
+                # Properties for option parameters
+                for ((i = 0; i < ${#parts[@]}; i++)); do
+                    local token="${parts[$i]}"
+
+                    # Type comment
+                    if [[ "$token" =~ $_ARGIVO_REGEX_TYPE_TOKEN ]]; then
+                        param_type="${BASH_REMATCH[1]}"
+                        continue
+                    fi
+
+                    # Default comment
+                    if [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
+                        param_default="${BASH_REMATCH[1]}"
+                        continue
+                    fi
+
+                    # First token that is not metadata starts the description
+                    param_descr="${parts[*]:$i}"
+                    break
+                done
+
+                curr_optparams+=("$param_name")
+
+                curr_optparam_descr["$param_name"]="$param_descr"
+                curr_optparam_types["$param_name"]="$param_type"
+                curr_optparam_defaults["$param_name"]="$param_default"
             fi
 
             continue
@@ -314,6 +369,20 @@ function _argivo::parse_script() {
                 done
             fi
 
+            # Function option parameters
+            if ((${#curr_optparams[@]} > 0)); then
+                _ARGIVO_OPTPARAMS["$function_name"]="${curr_optparams[*]}"
+
+                local optparam
+
+                # Option parameter properties
+                for optparam in "${curr_optparams[@]}"; do
+                    _ARGIVO_OPTPARAM_DESCRIPTIONS["$function_name:$optparam"]="${curr_optparam_descr[$optparam]}"
+                    _ARGIVO_OPTPARAM_TYPES["$function_name:$optparam"]="${curr_optparam_types[$optparam]}"
+                    _ARGIVO_OPTPARAM_DEFAULTS["$function_name:$optparam"]="${curr_optparam_defaults[$optparam]}"
+                done
+            fi
+
             # Function alias
             if [[ -n "${curr_alias:-}" ]]; then
                 _ARGIVO_ALIASES["$curr_alias"]="$function_name"
@@ -337,6 +406,7 @@ function _argivo::parse_script() {
 
             # Clean function annotations
             curr_params=()
+            curr_optparams=()
             curr_examples=()
             curr_exclusions=()
             curr_requires=()
@@ -346,6 +416,9 @@ function _argivo::parse_script() {
             curr_param_types=()
             curr_param_defaults=()
             curr_param_optional=()
+            curr_optparam_descr=()
+            curr_optparam_types=()
+            curr_optparam_defaults=()
         fi
     done < "$_script"
 
@@ -387,6 +460,29 @@ function _argivo::get_command_options() {
         [[ "${_ARGIVO_OPTIONS[$option]}" == "$command" ]] || continue
         printf '%s\n' "$option"
     done | sort
+}
+
+# Get declarative options for a command in declaration order
+function _argivo::get_command_optparams() {
+    local command="$1"
+    local optparam
+
+    for optparam in ${_ARGIVO_OPTPARAMS[$command]:-}; do
+        printf '%s\n' "$optparam"
+    done
+}
+
+# Check whether a declarative option belongs to a command
+function _argivo::is_command_optparam() {
+    local command="$1"
+    local requested="$2"
+    local optparam
+
+    for optparam in ${_ARGIVO_OPTPARAMS[$command]:-}; do
+        [[ "$optparam" == "$requested" ]] && return 0
+    done
+
+    return 1
 }
 
 # Convert an option function name into its public CLI name

@@ -1,42 +1,12 @@
 #!/usr/bin/env argivo
 # shellcheck shell=bash
 
-# Deployment settings configured before running deploy
-clean=false
-pull=false
-migrate=false
-workers=2
+# Recreation mode for deployment
 recreate_mode="default"
 
 # @desc Simulated Docker application deployment
 function main() {
     argivo::error "no command provided"
-}
-
-# @option deploy
-# @desc Remove previous containers before deployment
-function clean() {
-    clean=true
-}
-
-# @option deploy
-# @desc Pull the latest container images
-function pull() {
-    pull=true
-}
-
-# @option deploy
-# @desc Run database migrations after deployment
-function migrate() {
-    migrate=true
-}
-
-# @option deploy
-# @desc Set the number of worker containers
-# @param count type=natural Worker count
-# @example 4
-function workers() {
-    workers="$1"
 }
 
 # @option deploy
@@ -55,11 +25,20 @@ function no_recreate() {
 
 # @desc Deploy the application to an environment
 # @param environment Deployment environment
+# @optparam clean type=boolean Remove previous containers
+# @optparam pull type=boolean Pull the latest container images
+# @optparam migrate type=boolean Run database migrations
+# @optparam workers type=natural default=2 Worker count
 # @example development
 # @example staging
 # @example production
 function deploy() {
     local environment="$1"
+    local clean="$2"
+    local pull="$3"
+    local migrate="$4"
+    local workers="$5"
+
     local compose_file
     local -a up_args=()
 
@@ -118,10 +97,6 @@ function deploy() {
 
     # Argivo uses a shared Bash process, so the script resets
     # option state before another deploy command can be executed
-    clean=false
-    pull=false
-    migrate=false
-    workers=2
     recreate_mode="default"
 }
 

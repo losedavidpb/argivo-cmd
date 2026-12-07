@@ -8,40 +8,53 @@ suite "Command parameters"
 
 # Test :: Handle required, defaulted, optional, and mixed parameters
 function test_parameter_shapes() {
-    run_argivo valid/parameters.avo required "two words"
-    assert_status 0
-    assert_stdout $'argc=1 value=<two words>\n'
+    local expected
 
-    run_argivo valid/parameters.avo defaulted
+    run_argivo valid/parameters/parameters.avo required "two words"
     assert_status 0
-    assert_stdout $'argc=1 value=<fallback>\n'
+    expected=$'argc=1 value=<two words>\n'
+    assert_stdout "$expected"
 
-    run_argivo valid/parameters.avo optional
+    run_argivo valid/parameters/parameters.avo defaulted
     assert_status 0
-    assert_stdout $'argc=1 value=<>\n'
+    expected=$'argc=1 value=<fallback>\n'
+    assert_stdout "$expected"
 
-    run_argivo valid/parameters.avo mixed first
+    run_argivo valid/parameters/parameters.avo optional
     assert_status 0
-    assert_stdout $'argc=3 first=<first> second=<middle> third=<>\n'
+    expected=$'argc=1 value=<>\n'
+    assert_stdout "$expected"
+
+    run_argivo valid/parameters/parameters.avo mixed first
+    assert_status 0
+    expected=$'argc=3 first=<first> second=<middle> third=<>\n'
+    assert_stdout "$expected"
 }
 
 # Test :: Preserve an explicitly empty command parameter value
 function test_explicit_empty_parameter_value() {
-    run_argivo valid/parameters.avo required ""
+    local expected
+
+    run_argivo valid/parameters/parameters.avo required ""
     assert_status 0
-    assert_stdout $'argc=1 value=<>\n'
+    expected=$'argc=1 value=<>\n'
+    assert_stdout "$expected"
     assert_stderr_empty
 }
 
 # Test :: Reject missing and surplus arguments
 function test_parameter_arity_errors() {
-    run_argivo valid/parameters.avo required
-    assert_status 1
-    assert_stdout_contains "error: missing arguments for command: required"
+    local expected
 
-    run_argivo valid/commands.avo one two
+    run_argivo valid/parameters/parameters.avo required
     assert_status 1
-    assert_stdout_contains "error: unexpected argument: two"
+    expected="error: missing arguments for command: required"
+    assert_stdout_contains "$expected"
+
+    run_argivo valid/commands/commands.avo one two
+    assert_status 1
+    expected="error: unexpected argument: two"
+    assert_stdout_contains "$expected"
 }
 
 # Test :: Accept representative values for every built-in type
@@ -65,7 +78,7 @@ function test_builtin_types_accept_values() {
 
     for pair in "${pairs[@]}"; do
         # shellcheck disable=SC2086
-        run_argivo valid/parameter-types.avo $pair
+        run_argivo valid/parameters/parameter-types.avo $pair
         assert_status 0
         assert_stderr_empty
     done
@@ -73,6 +86,7 @@ function test_builtin_types_accept_values() {
 
 # Test :: Reject representative invalid values for every constrained type
 function test_builtin_types_reject_values() {
+    local expected
     local -a pairs=(
         "number x"
         "natural x"
@@ -89,25 +103,29 @@ function test_builtin_types_reject_values() {
 
     for pair in "${pairs[@]}"; do
         # shellcheck disable=SC2086
-        run_argivo valid/parameter-types.avo $pair
+        run_argivo valid/parameters/parameter-types.avo $pair
         assert_status 1
-        assert_stdout_contains "must be a valid"
+        expected="must be a valid"
+        assert_stdout_contains "$expected"
     done
 }
 
 # Test :: Treat option-looking and command-looking tokens as boundaries
 function test_parameter_token_boundaries() {
+    local expected
     local boundary
 
     for boundary in command_name alias_name; do
-        run_argivo valid/parameter-token-boundaries.avo token "$boundary"
+        run_argivo valid/parameters/parameter-token-boundaries.avo token "$boundary"
         assert_status 1
-        assert_stdout_contains "missing arguments"
+        expected="missing arguments"
+        assert_stdout_contains "$expected"
     done
 
-    run_argivo valid/parameter-token-boundaries.avo token --literal
+    run_argivo valid/parameters/parameter-token-boundaries.avo token --literal
     assert_status 1
-    assert_stdout_contains "missing arguments"
+    expected="missing arguments"
+    assert_stdout_contains "$expected"
 }
 
 # Test :: Accept a negative number as a typed parameter value
@@ -121,26 +139,31 @@ function test_negative_typed_parameter_value() {
 
     for row in "${cases[@]}"; do
         read -r command value expected <<< "$row"
-        run_argivo valid/parameter-token-boundaries.avo "$command" "$value"
+        run_argivo valid/parameters/parameter-token-boundaries.avo "$command" "$value"
         assert_status 0
         assert_stdout "$expected"$'\n'
         assert_stderr_empty
     done
 
-    run_argivo valid/parameter-token-boundaries.avo negative_text -3
+    run_argivo valid/parameters/parameter-token-boundaries.avo negative_text -3
     assert_status 1
-    assert_stdout_contains "missing arguments"
+    expected="missing arguments"
+    assert_stdout_contains "$expected"
 
-    run_argivo valid/parameter-token-boundaries.avo negative_with_tail -3 tail
+    run_argivo valid/parameters/parameter-token-boundaries.avo negative_with_tail -3 tail
     assert_status 0
-    assert_stdout $'<-3>:<tail>\n'
+    expected=$'<-3>:<tail>\n'
+    assert_stdout "$expected"
     assert_stderr_empty
 }
 
 # Test :: Execute parameters whose metadata uses different declaration orders
 function test_parameter_metadata_order_execution() {
-    run_argivo valid/parameter-metadata-order.avo inspect --configure
+    local expected
+
+    run_argivo valid/parameters/parameter-metadata-order.avo inspect --configure
     assert_status 0
-    assert_stdout $'configure:seven:eight\ninspect:one:two:three:four:five:six\n'
+    expected=$'configure:seven:eight\ninspect:one:two:three:four:five:six\n'
+    assert_stdout "$expected"
     assert_stderr_empty
 }

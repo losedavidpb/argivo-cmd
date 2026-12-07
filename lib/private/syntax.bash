@@ -28,15 +28,16 @@ _ARGIVO_REGEX_HIDDEN="^[[:space:]]*#[[:space:]]*@hidden[[:space:]]*$"
 _ARGIVO_REGEX_OPTION="^[[:space:]]*#[[:space:]]*@option[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*$"
 _ARGIVO_REGEX_DESC="^[[:space:]]*#[[:space:]]*@desc[[:space:]]+(.*)$"
 _ARGIVO_REGEX_PARAM="^[[:space:]]*#[[:space:]]*@param[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)([[:space:]]+.*)?$"
+_ARGIVO_REGEX_OPTPARAM="^[[:space:]]*#[[:space:]]*@optparam[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)([[:space:]]+.*)?$"
 _ARGIVO_REGEX_EXAMPLE="^[[:space:]]*#[[:space:]]*@example[[:space:]]+(.*)$"
 _ARGIVO_REGEX_ALIAS="^[[:space:]]*#[[:space:]]*@alias[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*$"
 _ARGIVO_REGEX_EXCL="^[[:space:]]*#[[:space:]]*@excl[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+[a-zA-Z_][a-zA-Z0-9_]*)*)[[:space:]]*$"
 _ARGIVO_REGEX_REQ="^[[:space:]]*#[[:space:]]*@req[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+[a-zA-Z_][a-zA-Z0-9_]*)*)[[:space:]]*$"
 
-# Parameter metadata
-_ARGIVO_REGEX_PARAM_SYNTAX="^[a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+.*)?$"
-_ARGIVO_REGEX_PARAM_TYPE_TOKEN="^type=([a-zA-Z_][a-zA-Z0-9_]*)$"
-_ARGIVO_REGEX_PARAM_DEFAULT_TOKEN="^default=([^[:space:]]+)$"
+# Typed-value metadata
+_ARGIVO_REGEX_TYPED_ANNOTATION_SYNTAX="^[a-zA-Z_][a-zA-Z0-9_]*([[:space:]]+.*)?$"
+_ARGIVO_REGEX_TYPE_TOKEN="^type=([a-zA-Z_][a-zA-Z0-9_]*)$"
+_ARGIVO_REGEX_DEFAULT_TOKEN="^default=([^[:space:]\"']+)$"
 
 # Generic values
 _ARGIVO_REGEX_IDENTIFIER="^[a-zA-Z_][a-zA-Z0-9_]*$"

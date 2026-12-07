@@ -1,0 +1,53 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+SHARED_STATE=initial
+
+function main() {
+    :;
+}
+
+# @param environment
+# @param release type=text default=stable
+# @param note optional
+# @optparam clean type=boolean Remove previous containers.
+# @optparam workers default=2 type=natural Number of workers.
+# @optparam label type=text default=standard Deployment label.
+function deploy() {
+    printf 'deploy:argc=%s:environment=%s:release=%s:note=<%s>:' \
+        "$#" "$1" "$2" "$3";
+    printf 'clean=%s:workers=%s:label=%s:global=%s\n' \
+        "$4" "$5" "$6" "$SHARED_STATE";
+}
+
+# @optparam clean type=boolean
+function boolean_value() {
+    printf 'clean=%s\n' "$1";
+}
+
+# @optparam first type=text default=first-default
+# @optparam second default=second-default type=text
+# @optparam enabled type=boolean
+function ordered() {
+    printf '%s:%s:%s\n' "$1" "$2" "$3";
+}
+
+function set_global() {
+    SHARED_STATE=shared; printf 'global:set\n';
+}
+
+# @optparam clean type=boolean
+# @optparam workers type=natural default=2
+function handled() {
+    printf 'handled:clean=%s:workers=%s\n' "$1" "$2";
+}
+
+# @option handled
+function first_handler() {
+    printf 'handler:first\n';
+}
+
+# @option handled
+function second_handler() {
+    printf 'handler:second\n';
+}

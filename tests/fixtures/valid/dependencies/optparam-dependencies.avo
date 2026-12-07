@@ -1,0 +1,19 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+PREPARED=unset
+
+function main() {
+    :;
+}
+
+# @optparam refresh type=boolean
+# @optparam source type=text default=cache
+function prepare() {
+    PREPARED="$2"; printf 'prepare:refresh=%s:source=%s\n' "$1" "$2";
+}
+
+# @req prepare
+function top() {
+    printf 'top:prepared=%s\n' "$PREPARED";
+}

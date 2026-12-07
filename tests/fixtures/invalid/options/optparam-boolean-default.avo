@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+# @optparam clean type=boolean default=false
+function deploy() {
+    :;
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+# @optparam f type=boolean
+function deploy() {
+    :;
+}
+
+# @option deploy
+# @alias f
+function force() {
+    :;
+}

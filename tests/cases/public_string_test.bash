@@ -23,18 +23,19 @@ function test_string_transformations() {
     for row in "${cases[@]}"; do
         IFS='|' read -r command first second expected <<<"$row"
         if [[ -n "$second" ]]; then
-            run_argivo valid/public-string.avo "$command" "$first" "$second"
+            run_argivo valid/public/public-string.avo "$command" "$first" "$second"
         else
-            run_argivo valid/public-string.avo "$command" "$first"
+            run_argivo valid/public/public-string.avo "$command" "$first"
         fi
 
         assert_status 0
         assert_stdout "$expected"$'\n'
     done
 
-    run_argivo valid/public-string.avo lower_empty
+    run_argivo valid/public/public-string.avo lower_empty
     assert_status 0
-    assert_stdout $'\n'
+    expected=$'\n'
+    assert_stdout "$expected"
 }
 
 # Test :: Evaluate prefix, suffix, and containment predicates including boundaries
@@ -42,56 +43,71 @@ function test_string_predicates() {
     local command
 
     for command in starts_with ends_with contains; do
-        run_argivo valid/public-string.avo "${command}_empty"
+        run_argivo valid/public/public-string.avo "${command}_empty"
         assert_status 0
-        run_argivo valid/public-string.avo "$command" abc z
+        run_argivo valid/public/public-string.avo "$command" abc z
         assert_status 1
     done
 }
 
 # Test :: Replace repeated matches and preserve zero-length searches
 function test_replace() {
-    run_argivo valid/public-string.avo replace banana na X
-    assert_status 0
-    assert_stdout $'baXX\n'
+    local expected
 
-    run_argivo valid/public-string.avo replace_empty
+    run_argivo valid/public/public-string.avo replace banana na X
     assert_status 0
-    assert_stdout $'abc\n'
+    expected=$'baXX\n'
+    assert_stdout "$expected"
+
+    run_argivo valid/public/public-string.avo replace_empty
+    assert_status 0
+    expected=$'abc\n'
+    assert_stdout "$expected"
 }
 
 # Test :: Repeat, join, and split exact strings
 function test_repeat_join_and_split() {
-    run_argivo valid/public-string.avo repeat ab 3
-    assert_status 0
-    assert_stdout $'ababab\n'
+    local expected
 
-    run_argivo valid/public-string.avo repeat ab 0
+    run_argivo valid/public/public-string.avo repeat ab 3
     assert_status 0
-    assert_stdout $'\n'
+    expected=$'ababab\n'
+    assert_stdout "$expected"
 
-    run_argivo valid/public-string.avo join "," a b c
+    run_argivo valid/public/public-string.avo repeat ab 0
     assert_status 0
-    assert_stdout $'a,b,c\n'
+    expected=$'\n'
+    assert_stdout "$expected"
 
-    run_argivo valid/public-string.avo split "," "a,,b,"
+    run_argivo valid/public/public-string.avo join "," a b c
     assert_status 0
-    assert_stdout $'a\n\nb\n\n'
+    expected=$'a,b,c\n'
+    assert_stdout "$expected"
+
+    run_argivo valid/public/public-string.avo split "," "a,,b,"
+    assert_status 0
+    expected=$'a\n\nb\n\n'
+    assert_stdout "$expected"
 }
 
 # Test :: Reject invalid counts, separators, and arity
 function test_string_failures() {
-    run_argivo valid/public-string.avo truncate_negative
-    assert_status 1
-    assert_stderr_contains "length must be a natural number"
+    local expected
 
-    run_argivo valid/public-string.avo repeat value x
+    run_argivo valid/public/public-string.avo truncate_negative
     assert_status 1
-    assert_stderr_contains "count must be a natural number"
+    expected="length must be a natural number"
+    assert_stderr_contains "$expected"
 
-    run_argivo valid/public-string.avo split "::" value
+    run_argivo valid/public/public-string.avo repeat value x
     assert_status 1
-    assert_stderr_contains "separator must be a single character"
+    expected="count must be a natural number"
+    assert_stderr_contains "$expected"
+
+    run_argivo valid/public/public-string.avo split "::" value
+    assert_status 1
+    expected="separator must be a single character"
+    assert_stderr_contains "$expected"
 
     local helper
 
@@ -112,7 +128,7 @@ function test_string_failures() {
     )
 
     for helper in "${operations[@]}"; do
-        run_argivo valid/public-string.avo invalid_arity "$helper"
+        run_argivo valid/public/public-string.avo invalid_arity "$helper"
         assert_status 1
     done
 }

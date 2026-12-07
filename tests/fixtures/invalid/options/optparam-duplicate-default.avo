@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+# @optparam workers type=natural default=2 default=3
+function deploy() {
+    :;
+}

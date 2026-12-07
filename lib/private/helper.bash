@@ -227,8 +227,9 @@ function _argivo::help_option() {
         return 1
     fi
 
-    # Validate that the option is associated with the specified command
-    if [[ "${_ARGIVO_OPTIONS[$option]:-}" != "$command" ]]; then
+    # Validate that the handler or declarative option belongs to the command
+    if [[ "${_ARGIVO_OPTIONS[$option]:-}" != "$command" ]] &&
+       ! _argivo::is_command_optparam "$command" "$option"; then
         echo "error: unknown option for command '$command': $option_cli_name"
         return 1
     fi
@@ -237,9 +238,16 @@ function _argivo::help_option() {
     command_usage="$(_argivo::usage "$command")"
     command_usage="${command_usage%" [OPTIONS]"}"
 
-    echo "Usage: $script_name $command_usage $(_argivo::option_usage "$option")"
-    echo "${_ARGIVO_DESCRIPTIONS[$option]:-No description}"
+    echo "Usage: $script_name $command_usage $(_argivo::option_usage "$option" "$command")"
 
+    # Validate that the option parameter belongs to the command
+    if _argivo::is_command_optparam "$command" "$option"; then
+        echo "${_ARGIVO_OPTPARAM_DESCRIPTIONS["$command:$option"]:-No description}"
+        _argivo::print_optparam "$command" "$option"
+        return 0
+    fi
+
+    echo "${_ARGIVO_DESCRIPTIONS[$option]:-No description}"
     _argivo::print_parameters "$option"
 
     # Show examples for the option
@@ -248,8 +256,10 @@ function _argivo::help_option() {
         echo "Examples:"
 
         local example
+
         while IFS= read -r example; do
             [[ -z "$example" ]] && continue
+
             printf "  %s %s --%s %s\n" \
                 "$script_name" \
                 "$command" \
@@ -273,7 +283,7 @@ function _argivo::print_help() {
 
     # Show options associated with this command
     local option_list
-    option_list="$(_argivo::get_command_options "$command")"
+    option_list="$(_argivo::get_command_cli_options "$command")"
 
     # Show options for the command
     if [[ -n "$option_list" ]]; then
@@ -286,8 +296,8 @@ function _argivo::print_help() {
             [[ -z "$option" ]] && continue
 
             printf "  %-20s %s\n" \
-                "$(_argivo::option_usage "$option")" \
-                "${_ARGIVO_DESCRIPTIONS[$option]:-No description}"
+                "$(_argivo::option_usage "$option" "$command")" \
+                "$(_argivo::get_option_description "$command" "$option")"
         done <<< "$option_list"
 
         _argivo::print_option_exclusions "$command"
@@ -446,7 +456,7 @@ function _argivo::usage() {
     done
 
     # Functions may have options that can be viewed with the --help option
-    if [[ -n "$(_argivo::get_command_options "$command")" ]]; then
+    if [[ -n "$(_argivo::get_command_cli_options "$command")" ]]; then
         usage+=" [OPTIONS]"
     fi
 
@@ -456,11 +466,39 @@ function _argivo::usage() {
 # Generate the usage string for a command option
 function _argivo::option_usage() {
     local option="$1"
+    local requested_parent="${2:-}"
+
     local alias_option
     local usage
     local param
 
     usage="--$(_argivo::get_option_cli_name "$option")"
+
+    local optparam_parent=""
+    local command
+
+    # Get the command parent of current option
+    for command in "${!_ARGIVO_OPTPARAMS[@]}"; do
+        [[ -z "$requested_parent" || "$command" == "$requested_parent" ]] || continue
+
+        # An option parameter has been found
+        if _argivo::is_command_optparam "$command" "$option"; then
+            optparam_parent="$command"
+            break
+        fi
+    done
+
+    # Command needs at least one option to print it in the usage section
+    if [[ -n "$optparam_parent" ]]; then
+        if [[ "${_ARGIVO_OPTPARAM_TYPES["$optparam_parent:$option"]:-}" == "boolean" ]]; then
+            usage+=" [value]"
+        else
+            usage+=" [$option]"
+        fi
+
+        printf '%s\n' "$usage"
+        return 0
+    fi
 
     alias_option="$(_argivo::get_alias "$option" 2>/dev/null || true)"
 
@@ -475,6 +513,77 @@ function _argivo::option_usage() {
     done
 
     printf '%s\n' "$usage"
+}
+
+# List executable and declarative options together by public CLI name
+function _argivo::get_command_cli_options() {
+    local command="$1"
+    local option
+    local cli_name
+    local -A options_by_cli=()
+
+    # Index executable handlers by their public CLI name
+    while read -r option; do
+        [[ -n "$option" ]] || continue
+        cli_name="$(_argivo::get_option_cli_name "$option")"
+        options_by_cli["$cli_name"]="$option"
+    done < <(_argivo::get_command_options "$command")
+
+    # Add metadata-owned options to the same CLI namespace
+    while read -r option; do
+        [[ -n "$option" ]] || continue
+        cli_name="$(_argivo::get_option_cli_name "$option")"
+        options_by_cli["$cli_name"]="$option"
+    done < <(_argivo::get_command_optparams "$command")
+
+    ((${#options_by_cli[@]} > 0)) || return 0
+
+    # Present both option kinds in deterministic CLI-name order
+    while read -r cli_name; do
+        printf '%s\n' "${options_by_cli[$cli_name]}"
+    done < <(printf '%s\n' "${!options_by_cli[@]}" | sort)
+}
+
+# Return the description for either kind of command option
+function _argivo::get_option_description() {
+    local command="$1"
+    local option="$2"
+
+    # Option parameters might not have a description
+    if _argivo::is_command_optparam "$command" "$option"; then
+        printf '%s\n' "${_ARGIVO_OPTPARAM_DESCRIPTIONS["$command:$option"]:-No description}"
+    else
+        printf '%s\n' "${_ARGIVO_DESCRIPTIONS[$option]:-No description}"
+    fi
+}
+
+# Print the synthetic scalar parameter exposed by a declarative option
+function _argivo::print_optparam() {
+    local command="$1"
+    local option="$2"
+
+    local key="$command:$option"
+    local type="${_ARGIVO_OPTPARAM_TYPES[$key]:-}"
+    local default="${_ARGIVO_OPTPARAM_DEFAULTS[$key]:-}"
+
+    local parameter="$option"
+    local meta=""
+
+    # Include the declared type for every typed declarative option
+    [[ -n "$type" ]] && meta="type=$type"
+
+    # Boolean presence options use a generic value and never expose a default
+    if [[ "$type" == "boolean" ]]; then
+        parameter="value"
+
+    # Other declarative options always expose their declared default
+    else
+        meta="${meta:+$meta, }default=$default"
+    fi
+
+    echo
+    echo "Parameters:"
+    printf "  %s  [%s]\n" "$parameter" "$meta"
 }
 
 # Show exclusion groups that contain at least two options of the same command

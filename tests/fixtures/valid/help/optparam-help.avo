@@ -1,0 +1,27 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :;
+}
+
+# @desc Deploy an application.
+# @alias d
+# @param environment optional Deployment environment.
+# @optparam clean type=boolean Remove previous containers.
+# @optparam workers type=natural default=2 Number of workers.
+function deploy() {
+    :;
+}
+
+# @desc Prepare files.
+function prepare() {
+    :;
+}
+
+# @option deploy
+# @alias f
+# @desc Force deployment.
+function force() {
+    :;
+}

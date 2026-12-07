@@ -290,7 +290,9 @@ while (($# > 0)); do
 
         # Store the latest recognised option name found
         # before the help argument
-        if [[ -n "$_help_option_candidate" && -n "${_ARGIVO_OPTIONS[$_help_option_candidate]:-}" ]]; then
+        if [[ -n "$_help_option_candidate" ]] &&
+           { [[ -n "${_ARGIVO_OPTIONS[$_help_option_candidate]:-}" ]] ||
+             _argivo::is_command_optparam "$_cmd" "$_help_option_candidate"; }; then
             _help_option="$_help_option_candidate"
         fi
     done
@@ -401,6 +403,22 @@ while (($# > 0)); do
     _current_option_args=()
     declare -A _current_option_names=()
     declare -A _current_option_exclusions=()
+    declare -A _current_optparam_values=()
+
+    # Every command occurrence starts with independent declarative defaults
+    for _optparam in ${_ARGIVO_OPTPARAMS[$_cmd]:-}; do
+        _key="$_cmd:$_optparam"
+
+        # Booleans can be declared without a default value, as Argivo
+        # automatically declares them with false
+        if [[ "${_ARGIVO_OPTPARAM_TYPES[$_key]:-}" == "boolean" ]]; then
+            _current_optparam_values["$_optparam"]="false"
+
+        # Other types requires a default value
+        else
+            _current_optparam_values["$_optparam"]="${_ARGIVO_OPTPARAM_DEFAULTS[$_key]}"
+        fi
+    done
 
     # Options belong to the command occurrence that immediately precedes them
     while (($# > 0)) && [[ "$1" == -* ]]; do
@@ -446,9 +464,27 @@ while (($# > 0)); do
 
         shift
 
-        # Validate that the option is defined for the current command
-        if ! _argivo::is_public_command "$_cmd" || [[ -z "${_ARGIVO_OPTIONS[$_option_name]:-}" || "${_ARGIVO_OPTIONS[$_option_name]}" != "$_cmd" ]] ||
-           ! declare -F "$_option_name" >/dev/null; then
+        _is_optparam=false
+        _argivo::is_command_optparam "$_cmd" "$_option_name" && _is_optparam=true
+
+        # Declarative options only require a public parent command
+        _option_is_valid=true
+
+        # Option is not valid as command is not public
+        if ! _argivo::is_public_command "$_cmd"; then
+            _option_is_valid=false
+
+        # Executable handlers must also belong to the parent and exist
+        elif ! $_is_optparam; then
+            if [[ "${_ARGIVO_OPTIONS[$_option_name]:-}" != "$_cmd" ]]; then
+                _option_is_valid=false
+            elif ! declare -F "$_option_name" >/dev/null; then
+                _option_is_valid=false
+            fi
+        fi
+
+        # Option is not valid for current command
+        if ! $_option_is_valid; then
             echo "error: unknown option for command '$_cmd': $_option_cli_name"
             exit 1
         fi
@@ -461,6 +497,63 @@ while (($# > 0)); do
         fi
 
         _current_option_names["$_option_name"]=1
+
+        # Declarative options resolve a value without scheduling a handler
+        if $_is_optparam; then
+            _key="$_cmd:$_option_name"
+            _type="${_ARGIVO_OPTPARAM_TYPES[$_key]:-}"
+            _value="${_ARGIVO_OPTPARAM_DEFAULTS[$_key]:-}"
+
+            # Boolean presence enables the option unless a canonical value follows
+            if [[ "$_type" == "boolean" ]]; then
+                _value="true"
+
+                # Consume an explicit canonical boolean value when provided
+                if (($# > 0)) && [[ "$1" == "true" || "$1" == "false" ]]; then
+                    _value="$1"
+                    shift
+
+                # Reject non-boundary tokens as invalid explicit boolean values
+                elif (($# > 0)) && [[ "$1" != -* ]] && ! _argivo::resolve_command_name "$1" >/dev/null; then
+                    echo "error: parameter '$_option_name' must be a valid boolean"
+                    exit 1
+                fi
+            else
+                # Recognised commands and options delimit an omitted scalar value
+                _next_is_command=false
+                _is_option_token=false
+
+                if (($# > 0)) && [[ "$1" != -* ]] && _argivo::resolve_command_name "$1" >/dev/null; then
+                    _next_is_command=true
+                fi
+
+                # Valid negative numerics remain values despite their leading hyphen
+                if (($# > 0)) && [[ "$1" == -* ]]; then
+                    _is_option_token=true
+
+                    if _argivo::is_negative_numeric_parameter "$_type" "$1"; then
+                        _is_option_token=false
+                    fi
+                fi
+
+                # A supplied scalar replaces the declared default
+                if (($# > 0)) && ! $_is_option_token && ! $_next_is_command; then
+                    _value="$1"
+                    shift
+                fi
+
+                # Supplied and defaulted values share the declared type contract
+                if [[ -n "$_type" ]] && ! "argivo::is_${_type}" "$_value"; then
+                    echo "error: parameter '$_option_name' must be a valid $_type"
+                    exit 1
+                fi
+            fi
+
+            # Keep the resolved value isolated to the current command occurrence
+            _current_optparam_values["$_option_name"]="$_value"
+            continue
+        fi
+
         _option_params=()
         _option_param_count=0
 
@@ -562,6 +655,11 @@ while (($# > 0)); do
         _current_option_args+=("${_option_args[@]}")
     done
 
+    # Declarative values follow ordinary parameters in declaration order
+    for _optparam in ${_ARGIVO_OPTPARAMS[$_cmd]:-}; do
+        _cmd_args+=("${_current_optparam_values[$_optparam]}")
+    done
+
     # Store the command and its options in the complete execution plan
     _planned_commands+=("$_cmd")
     _planned_argc+=("${#_cmd_args[@]}")
@@ -615,6 +713,14 @@ for ((i = 0; i < ${#_planned_commands[@]}; i++)); do
             done
 
             if ! $_found_before; then
+                # A later occurrence with declarative values is independent;
+                # insert the requirement's default occurrence for this dependant.
+                if [[ -n "${_ARGIVO_OPTPARAMS[$_required]:-}" ]]; then
+                    unset '_explicit_commands[$_required]'
+                    i=$((i - 1))
+                    break
+                fi
+
                 echo "error: command '$_cmd' requires '$_required' to appear before it"
                 exit 1
             fi
@@ -638,6 +744,17 @@ for ((i = 0; i < ${#_planned_commands[@]}; i++)); do
                     _required_args+=("")
                 else
                     _missing_params+=("$_param")
+                fi
+            done
+
+            # Inserted requirements receive independent declarative defaults
+            for _optparam in ${_ARGIVO_OPTPARAMS[$_required]:-}; do
+                _key="$_required:$_optparam"
+
+                if [[ "${_ARGIVO_OPTPARAM_TYPES[$_key]:-}" == "boolean" ]]; then
+                    _required_args+=("false")
+                else
+                    _required_args+=("${_ARGIVO_OPTPARAM_DEFAULTS[$_key]}")
                 fi
             done
 
@@ -668,11 +785,7 @@ for ((i = 0; i < ${#_planned_commands[@]}; i++)); do
             _planned_commands=("${_planned_commands[@]:0:i}" "$_required" "${_planned_commands[@]:i}")
             _planned_argc=("${_planned_argc[@]:0:i}" "${#_required_args[@]}" "${_planned_argc[@]:i}")
             _planned_option_count=("${_planned_option_count[@]:0:i}" "0" "${_planned_option_count[@]:i}")
-            _planned_args=(
-                "${_planned_args[@]:0:_arg_offset}"
-                "${_required_args[@]}"
-                "${_planned_args[@]:_arg_offset}"
-            )
+            _planned_args=("${_planned_args[@]:0:_arg_offset}" "${_required_args[@]}" "${_planned_args[@]:_arg_offset}")
 
             _explicit_commands["$_required"]=1
 
