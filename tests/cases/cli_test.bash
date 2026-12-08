@@ -43,6 +43,7 @@ function test_framework_help_forms() { # @test
         fi
 
         assert_success
+
         expected="$CLI_HELP"
         assert_output "$expected"
         assert_stderr ""
@@ -58,6 +59,7 @@ function test_framework_version_forms() { # @test
         run --separate-stderr --keep-empty-lines "$ARGIVO_TEST_BIN" "$form" ignored
 
         assert_success
+
         expected="argivo ${ARGIVO_TEST_VERSION}"$'\n'
         assert_output "$expected"
         assert_stderr ""
@@ -73,6 +75,7 @@ function test_framework_about_forms() { # @test
         run --separate-stderr --keep-empty-lines "$ARGIVO_TEST_BIN" "$form" ignored
 
         assert_success
+
         expected="$CLI_ABOUT"
         assert_output "$expected"
         assert_stderr ""
@@ -89,6 +92,7 @@ function test_check_forms() { # @test
         run --separate-stderr --keep-empty-lines "$ARGIVO_TEST_BIN" "$form" "$path"
 
         assert_success
+
         expected="No issues found"
         assert_output --partial "$expected"
         assert_stderr ""
@@ -102,6 +106,7 @@ function test_check_requires_script() { # @test
     run --separate-stderr --keep-empty-lines "$ARGIVO_TEST_BIN" --check
 
     assert_failure 1
+
     expected=$'error: the script to be checked is not defined\n'
     assert_output "$expected"
     assert_stderr ""
@@ -115,6 +120,7 @@ function test_check_rejects_unavailable_scripts() { # @test
         "$ARGIVO_TEST_BIN" --check "$TEST_TMPDIR/missing.avo"
 
     assert_failure 1
+
     expected="error: script not found:"
     assert_output --partial "$expected"
 
@@ -128,6 +134,7 @@ function test_check_rejects_unavailable_scripts() { # @test
     chmod 600 "$TEST_TMPDIR/unreadable.avo"
 
     assert_failure 1
+
     expected="error: script not found or is not readable"
     assert_output --partial "$expected"
 }
@@ -140,6 +147,7 @@ function test_check_rejects_unexpected_arguments() { # @test
         "$ARGIVO_TEST_BIN" --check "$(fixture valid/validation/minimal.avo)" extra
 
     assert_failure 1
+
     expected="error: unexpected argument: extra"
     assert_output --partial "$expected"
     assert_stderr ""

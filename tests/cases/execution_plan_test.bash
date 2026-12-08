@@ -26,6 +26,7 @@ function test_automatic_requirement_executes_once() { # @test
     local expected
 
     run_argivo valid/execution_plan/execution-plan.avo deploy one
+
     assert_success
 
     run --separate-stderr --keep-empty-lines cat "$TEST_TMPDIR/trace"
@@ -48,6 +49,7 @@ function test_invalid_plans_are_atomic() { # @test
     for invocation in "${invocations[@]}"; do
         # shellcheck disable=SC2086
         run_argivo valid/execution_plan/execution-plan-atomicity.avo $invocation
+
         assert_failure 1
         assert_not_exists "$TEST_TMPDIR/atomic"
     done
@@ -64,7 +66,9 @@ function test_optparam_plan_alignment() { # @test
     assert_stderr ""
 
     run --separate-stderr --keep-empty-lines cat "$TEST_TMPDIR/optparam-trace"
+
     assert_success
+
     expected=$'prepare:false\ndeploy:one:false:4\ndeploy:two:true:2\n'
     assert_output "$expected"
     assert_stderr ""
@@ -82,6 +86,7 @@ function test_invalid_optparam_plans_are_atomic() { # @test
     do
         # shellcheck disable=SC2086
         run_argivo valid/execution_plan/optparam-execution-plan.avo $invocation
+
         assert_failure 1
         assert_not_exists "$TEST_TMPDIR/optparam-trace"
     done
@@ -92,11 +97,14 @@ function test_optparam_parent_keeps_handler_failure_semantics() { # @test
     local expected
 
     run_argivo valid/execution_plan/optparam-execution-plan.avo failing --enabled --fail
+
     assert_failure 7
     assert_stderr ""
 
     run --separate-stderr --keep-empty-lines cat "$TEST_TMPDIR/optparam-trace"
+
     assert_success
+
     expected=$'handler:fail\n'
     assert_output "$expected"
 }

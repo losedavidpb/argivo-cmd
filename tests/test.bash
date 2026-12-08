@@ -53,12 +53,8 @@ function run_argivo() {
     shift
 
     # Run Argivo using the Bats command runner
-    # Run Argivo using the Bats command runner
     IFS= run --separate-stderr --keep-empty-lines \
         "$ARGIVO_TEST_BIN" "$fixture_path" "$@"
-
-    #run --separate-stderr --keep-empty-lines \
-    #    "$ARGIVO_TEST_BIN" "$fixture_path" "$@"
 }
 
 # Validate an Argivo fixture without executing it
@@ -70,10 +66,6 @@ function check_argivo() {
 
     local fixture_path
     fixture_path="$(fixture "$1")" || return $?
-
-    # Run Argivo in check mode using the Bats command runner
-    #run --separate-stderr --keep-empty-lines \
-    #    "$ARGIVO_TEST_BIN" --check "$fixture_path"
 
     # Run Argivo in check mode using the Bats command runner
     IFS= run --separate-stderr --keep-empty-lines \
@@ -169,6 +161,7 @@ function _argivo_test::select_case() {
         "$ARGIVO_TEST_ROOT/cases/"*_test.bash)
             printf '%s\n' "$resolved"
         ;;
+
         *)
             echo "error: invalid case file: $requested" >&2
             exit 2

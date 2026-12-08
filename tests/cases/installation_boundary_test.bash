@@ -9,6 +9,7 @@ function test_installed_runtime_excludes_development_assets() { # @test
     run --separate-stderr --keep-empty-lines find /usr/local/lib/argivo -type f \
         \( -path '*/tests/*' -o -path '*/fixtures/*' \
         -o -path '*/examples/*' -o -name AGENTS.md \) -print
+
     assert_success
     assert_output ""
     assert_stderr ""
@@ -26,9 +27,12 @@ function test_installed_runtime_files_exist() { # @test
     run --separate-stderr --keep-empty-lines \
         find /usr/local/lib/argivo/private /usr/local/lib/argivo/public \
         -type f -name '*.bash' -print
+
     assert_success
+
     expected='/private/'
     assert_output --partial "$expected"
+
     expected='/public/'
     assert_output --partial "$expected"
     assert_stderr ""
@@ -44,6 +48,7 @@ function test_installed_top_level_scope() { # @test
         _ /usr/local/lib/argivo
 
     assert_success
+
     expected=$'argivo.conf\nprivate\npublic\n'
     assert_output "$expected"
     assert_stderr ""

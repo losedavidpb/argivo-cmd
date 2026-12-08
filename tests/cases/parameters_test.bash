@@ -9,22 +9,30 @@ function test_parameter_shapes() { # @test
     local expected
 
     run_argivo valid/parameters/parameters.avo required "two words"
+
     assert_success
+
     expected=$'argc=1 value=<two words>\n'
     assert_output "$expected"
 
     run_argivo valid/parameters/parameters.avo defaulted
+
     assert_success
+
     expected=$'argc=1 value=<fallback>\n'
     assert_output "$expected"
 
     run_argivo valid/parameters/parameters.avo optional
+
     assert_success
+
     expected=$'argc=1 value=<>\n'
     assert_output "$expected"
 
     run_argivo valid/parameters/parameters.avo mixed first
+
     assert_success
+
     expected=$'argc=3 first=<first> second=<middle> third=<>\n'
     assert_output "$expected"
 }
@@ -34,7 +42,9 @@ function test_explicit_empty_parameter_value() { # @test
     local expected
 
     run_argivo valid/parameters/parameters.avo required ""
+
     assert_success
+
     expected=$'argc=1 value=<>\n'
     assert_output "$expected"
     assert_stderr ""
@@ -45,12 +55,16 @@ function test_parameter_arity_errors() { # @test
     local expected
 
     run_argivo valid/parameters/parameters.avo required
+
     assert_failure 1
+
     expected="error: missing arguments for command: required"
     assert_output --partial "$expected"
 
     run_argivo valid/commands/commands.avo one two
+
     assert_failure 1
+
     expected="error: unexpected argument: two"
     assert_output --partial "$expected"
 }
@@ -77,6 +91,7 @@ function test_builtin_types_accept_values() { # @test
     for pair in "${pairs[@]}"; do
         # shellcheck disable=SC2086
         run_argivo valid/parameters/parameter-types.avo $pair
+
         assert_success
         assert_stderr ""
     done
@@ -102,7 +117,9 @@ function test_builtin_types_reject_values() { # @test
     for pair in "${pairs[@]}"; do
         # shellcheck disable=SC2086
         run_argivo valid/parameters/parameter-types.avo $pair
+
         assert_failure 1
+
         expected="must be a valid"
         assert_output --partial "$expected"
     done
@@ -115,13 +132,17 @@ function test_parameter_token_boundaries() { # @test
 
     for boundary in command_name alias_name; do
         run_argivo valid/parameters/parameter-token-boundaries.avo token "$boundary"
+
         assert_failure 1
+
         expected="missing arguments"
         assert_output --partial "$expected"
     done
 
     run_argivo valid/parameters/parameter-token-boundaries.avo token --literal
+
     assert_failure 1
+
     expected="missing arguments"
     assert_output --partial "$expected"
 }
@@ -138,18 +159,23 @@ function test_negative_typed_parameter_value() { # @test
     for row in "${cases[@]}"; do
         read -r command value expected <<< "$row"
         run_argivo valid/parameters/parameter-token-boundaries.avo "$command" "$value"
+
         assert_success
         assert_output "$expected"$'\n'
         assert_stderr ""
     done
 
     run_argivo valid/parameters/parameter-token-boundaries.avo negative_text -3
+
     assert_failure 1
+
     expected="missing arguments"
     assert_output --partial "$expected"
 
     run_argivo valid/parameters/parameter-token-boundaries.avo negative_with_tail -3 tail
+
     assert_success
+
     expected=$'<-3>:<tail>\n'
     assert_output "$expected"
     assert_stderr ""
@@ -160,7 +186,9 @@ function test_parameter_metadata_order_execution() { # @test
     local expected
 
     run_argivo valid/parameters/parameter-metadata-order.avo inspect --configure
+
     assert_success
+
     expected=$'configure:seven:eight\ninspect:one:two:three:four:five:six\n'
     assert_output "$expected"
     assert_stderr ""
@@ -171,37 +199,49 @@ function test_quoted_parameter_defaults() { # @test
     local expected
 
     run_argivo valid/parameters/quoted-defaults.avo
+
     assert_success
+
     expected=$'main:argc=1 greeting=<Hello everyone>\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo double_quoted
+
     assert_success
+
     expected=$'argc=1 value=<Hello world>\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo single_quoted
+
     assert_success
+
     expected=$'argc=1 value=<Dia dhuit everyone>\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo padded
+
     assert_success
+
     expected=$'argc=1 value=<  padded value  >\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo empty_default
+
     assert_success
+
     expected=$'argc=1 value=<>\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo double_quoted "Good evening"
+
     assert_success
+
     expected=$'argc=1 value=<Good evening>\n'
     assert_output "$expected"
     assert_stderr ""
@@ -231,7 +271,9 @@ function test_quoted_parameter_default_escaping() { # @test
     for ((i = 0; i < ${#commands[@]}; i++)); do
         command="${commands[$i]}"
         run_argivo valid/parameters/quoted-defaults.avo "$command"
+
         assert_success
+
         expected="argc=1 value=<${values[$i]}>"$'\n'
         assert_output "$expected"
         assert_stderr ""
@@ -243,6 +285,7 @@ function test_quoted_parameter_defaults_are_not_evaluated() { # @test
     local expected
 
     run_argivo valid/parameters/quoted-defaults.avo literal_variable
+
     assert_success
     # shellcheck disable=SC2016
     expected='$HOME/My files'
@@ -250,6 +293,7 @@ function test_quoted_parameter_defaults_are_not_evaluated() { # @test
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo preserved_non_escape
+
     assert_success
     # shellcheck disable=SC2016
     expected='\$HOME/My files'
@@ -257,6 +301,7 @@ function test_quoted_parameter_defaults_are_not_evaluated() { # @test
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo literal_substitution
+
     assert_success
     # shellcheck disable=SC2016
     expected='$(touch should-not-exist)'
@@ -265,6 +310,7 @@ function test_quoted_parameter_defaults_are_not_evaluated() { # @test
     assert_not_exists "$TEST_TMPDIR/should-not-exist"
 
     run_argivo valid/parameters/quoted-defaults.avo literal_backticks
+
     assert_success
     # shellcheck disable=SC2016
     expected='`touch backtick-should-not-exist`'
@@ -278,21 +324,28 @@ function test_unquoted_parameter_default_compatibility() { # @test
     local expected
 
     run_argivo valid/parameters/parameters.avo defaulted
+
     assert_success
+
     expected=$'argc=1 value=<fallback>\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo unquoted_description
+
     assert_success
+
     expected=$'argc=1 value=<Hello>\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/parameters/quoted-defaults.avo unquoted_description --help
+
     assert_success
+
     expected='world'
     assert_output --partial "$expected"
+
     expected='type=text, default=Hello'
     assert_output --partial "$expected"
     assert_stderr ""

@@ -9,7 +9,9 @@ function test_fixture_is_valid() { # @test
     local expected
 
     check_argivo valid/runner_smoke/runner-smoke.avo
+
     assert_success
+
     expected="No issues found"
     assert_output --partial "$expected"
     assert_stderr ""
@@ -20,7 +22,9 @@ function test_success_capture() { # @test
     local expected
 
     run_argivo valid/runner_smoke/runner-smoke.avo succeed
+
     assert_success
+
     expected=$'success\n'
     assert_output "$expected"
     assert_stderr ""
@@ -31,9 +35,12 @@ function test_nonzero_capture() { # @test
     local expected
 
     run_argivo valid/runner_smoke/runner-smoke.avo fail_command
+
     assert_failure 7
+
     expected=$'failure stdout\n'
     assert_output "$expected"
+
     expected=$'failure stderr\n'
     assert_stderr "$expected"
 }
@@ -43,9 +50,12 @@ function test_multiline_stream_capture() { # @test
     local expected
 
     run_argivo valid/runner_smoke/runner-smoke.avo streams
+
     assert_success
+
     expected=$'out one\nout two\n'
     assert_output "$expected"
+
     expected=$'err one\nerr two\n'
     assert_stderr "$expected"
 }
@@ -53,6 +63,7 @@ function test_multiline_stream_capture() { # @test
 # Inspect a controlled file side effect
 function test_controlled_file_side_effect() { # @test
     run_argivo valid/runner_smoke/runner-smoke.avo create_file "$TEST_TMPDIR/created"
+
     assert_success
     assert_exists "$TEST_TMPDIR/created"
     assert_not_exists "$TEST_TMPDIR/missing"
@@ -63,7 +74,9 @@ function test_working_directory_is_isolated() { # @test
     local expected
 
     run_argivo valid/runner_smoke/runner-smoke.avo working_directory
+
     assert_success
+
     expected="$TEST_TMPDIR"$'\n'
     assert_output "$expected"
 }
@@ -73,7 +86,9 @@ function test_shell_state_is_shared_within_invocation() { # @test
     local expected
 
     run_argivo valid/runner_smoke/runner-smoke.avo set_state show_state
+
     assert_success
+
     expected=$'changed\n'
     assert_output "$expected"
 }
@@ -99,8 +114,10 @@ function test_runner_works_outside_repository() { # @test
         tests/cases/validation_test.bash test_minimal_script_is_valid
 
     assert_success
+
     expected="test_minimal_script_is_valid"
     assert_output --partial "$expected"
+
     expected="1 test, 0 failures"
     assert_output --partial "$expected"
     assert_stderr ""

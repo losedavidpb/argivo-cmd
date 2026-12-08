@@ -9,9 +9,12 @@ function test_parameter_metadata_help_order() { # @test
     local expected
 
     run_argivo valid/parameters/parameter-metadata-order.avo inspect --help
+
     assert_success
+
     expected="[type=text, default=one, optional]"
     assert_output --partial "$expected"
+
     expected="--configure [q1] [q2]"
     assert_output --partial "$expected"
     assert_stderr ""
@@ -21,18 +24,24 @@ function test_parameter_metadata_help_order() { # @test
 
     # shellcheck disable=SC2016
     run --separate-stderr --keep-empty-lines awk '$1 ~ /^p[1-6]$/ { print $1 }' "$TEST_TMPDIR/metadata-help"
+
     assert_success
+
     expected=$'p1\np2\np3\np4\np5\np6\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/parameters/parameter-metadata-order.avo inspect --configure --help
+
     assert_success
+
     expected="Usage: parameter-metadata-order.avo inspect "
     expected+="[p1] [p2] [p3] [p4] [p5] [p6] --configure [q1] [q2]"
     assert_output --partial "$expected"
+
     expected="[type=text, default=seven, optional]"
     assert_output --partial "$expected"
+
     expected="[type=text, default=eight, optional]"
     assert_output --partial "$expected"
     assert_stderr ""
@@ -40,7 +49,9 @@ function test_parameter_metadata_help_order() { # @test
 
     # shellcheck disable=SC2016
     run --separate-stderr --keep-empty-lines awk '$1 ~ /^q[1-2]$/ { print $1 }' "$TEST_TMPDIR/option-metadata-help"
+
     assert_success
+
     expected=$'q1\nq2\n'
     assert_output "$expected"
     assert_stderr ""
@@ -51,41 +62,55 @@ function test_complete_script_help_forms() { # @test
     local expected
 
     run_argivo valid/help/help.avo --help
+
     assert_success
     assert_stderr ""
     printf '%s' "$output" > "$TEST_TMPDIR/long-help"
 
     run_argivo valid/help/help.avo -h
+
     assert_success
     assert_stderr ""
     printf '%s' "$output" > "$TEST_TMPDIR/short-help"
 
     run --separate-stderr --keep-empty-lines cmp -s "$TEST_TMPDIR/long-help" "$TEST_TMPDIR/short-help"
+
     assert_success
 
     run --separate-stderr --keep-empty-lines cat "$TEST_TMPDIR/long-help"
     expected="Usage: help.avo <COMMAND> [ARGS...]"
     assert_output --partial "$expected"
+
     expected="Help fixture main description."
     assert_output --partial "$expected"
+
     expected="Arguments:"
     assert_output --partial "$expected"
+
     expected="Available commands:"
     assert_output --partial "$expected"
+
     expected="d, deploy [environment] [count] [OPTIONS]"
     assert_output --partial "$expected"
+
     expected="No description"
     assert_output --partial "$expected"
+
     expected="Mutually exclusive commands:"
     assert_output --partial "$expected"
+
     expected="@action"
     assert_output --partial "$expected"
+
     expected="Required commands:"
     assert_output --partial "$expected"
+
     expected="deploy"
     assert_output --partial "$expected"
+
     expected="prepare"
     assert_output --partial "$expected"
+
     expected="Examples:"
     assert_output --partial "$expected"
 }
@@ -95,6 +120,7 @@ function test_script_help_aligns_command_descriptions() { # @test
     local expected
 
     run_argivo valid/help/help.avo --help
+
     assert_success
     assert_stderr ""
 
@@ -108,6 +134,7 @@ function test_script_help_aligns_command_descriptions() { # @test
     ' "$TEST_TMPDIR/script-help"
 
     assert_success
+
     expected=$'45\n45\n45\n'
     assert_output "$expected"
     assert_stderr ""
@@ -118,6 +145,7 @@ function test_command_help_aligns_dynamic_columns() { # @test
     local expected
 
     run_argivo valid/help/help-alignment.avo inspect --help
+
     assert_success
     assert_stderr ""
 
@@ -146,6 +174,7 @@ function test_command_help_aligns_dynamic_columns() { # @test
     ' "$TEST_TMPDIR/aligned-help"
 
     assert_success
+
     expected=$'aligned\n'
     assert_output "$expected"
     assert_stderr ""
@@ -156,13 +185,17 @@ function test_exact_undocumented_command_help() { # @test
     local expected
 
     run_argivo valid/help/help.avo undocumented --help
+
     assert_success
+
     expected=$'Usage: help.avo undocumented\nNo description\n'
     assert_output "$expected"
     assert_stderr ""
 
     run_argivo valid/help/help.avo undocumented -h
+
     assert_success
+
     expected=$'Usage: help.avo undocumented\nNo description\n'
     assert_output "$expected"
 }
@@ -172,34 +205,49 @@ function test_documented_command_help() { # @test
     local expected
 
     run_argivo valid/help/help.avo d --help
+
     assert_success
     assert_stderr ""
+
     expected="Usage: help.avo d, deploy [environment] [count] [OPTIONS]"
     assert_output --partial "$expected"
+
     expected="Deploy the application."
     assert_output --partial "$expected"
+
     expected="environment"
     assert_output --partial "$expected"
+
     expected="Deployment environment."
     assert_output --partial "$expected"
+
     expected="type=natural, default=2, optional"
     assert_output --partial "$expected"
+
     expected="Options:"
     assert_output --partial "$expected"
+
     expected="--config [file]"
     assert_output --partial "$expected"
+
     expected="-f, --force"
     assert_output --partial "$expected"
+
     expected="--dry-run"
     assert_output --partial "$expected"
+
     expected="Mutually exclusive options:"
     assert_output --partial "$expected"
+
     expected="@mode"
     assert_output --partial "$expected"
+
     expected="Examples:"
     assert_output --partial "$expected"
+
     expected="Must be executed after:"
     assert_output --partial "$expected"
+
     expected="prepare"
     assert_output --partial "$expected"
 }
@@ -209,6 +257,7 @@ function test_command_help_lists_concise_options() { # @test
     local expected
 
     run_argivo valid/help/help.avo deploy --help
+
     assert_success
     assert_stderr ""
     printf '%s' "$output" > "$TEST_TMPDIR/command-help"
@@ -218,6 +267,7 @@ function test_command_help_lists_concise_options() { # @test
         options { print }
         options && /^$/ { exit }
     ' "$TEST_TMPDIR/command-help"
+
     assert_success
 
     local expected_options=$'Options:\n'
@@ -254,7 +304,9 @@ function test_option_help_positions() { # @test
     for invocation in "${invocations[@]}"; do
         # shellcheck disable=SC2086
         run_argivo valid/help/help.avo $invocation
+
         assert_success
+
         expected="$expected_help"
         assert_output "$expected"
         assert_stderr ""
@@ -266,7 +318,9 @@ function test_option_alias_help() { # @test
     local expected
 
     run_argivo valid/help/help.avo deploy -f --help
+
     assert_success
+
     expected=$'Usage: help.avo d, deploy [environment] [count] -f, --force\n'
     expected+=$'Force deployment.\n\n'
     expected+=$'Mutually exclusive with:\n  @mode           --dry-run\n'
@@ -287,7 +341,9 @@ function test_rejects_unknown_option_help() { # @test
     do
         # shellcheck disable=SC2086
         run_argivo valid/help/help.avo $invocation
+
         assert_failure 1
+
         expected="error: unknown option for command"
         assert_output --partial "$expected"
         assert_stderr ""
@@ -308,7 +364,9 @@ function test_help_position_during_argument_collection() { # @test
     for invocation in "${invocations[@]}"; do
         # shellcheck disable=SC2086
         run_argivo valid/help/help.avo $invocation
+
         assert_success
+
         expected="Usage: help.avo d, deploy"
         assert_output --partial "$expected"
         assert_stderr ""
@@ -322,7 +380,9 @@ function test_rejects_non_public_command_help() { # @test
 
     for name in unknown concealed _internal force; do
         run_argivo valid/help/help.avo --help "$name"
+
         assert_failure 1
+
         expected="error: unknown command:"
         assert_output --partial "$expected"
         assert_stderr ""
@@ -334,21 +394,28 @@ function test_optparam_command_help() { # @test
     local expected
 
     run_argivo valid/help/optparam-help.avo deploy --help
+
     assert_success
     assert_stderr ""
+
     expected="Usage: optparam-help.avo d, deploy [environment] [OPTIONS]"
     assert_output --partial "$expected"
+
     expected="Options:"
     assert_output --partial "$expected"
+
     expected="--clean [value]"
     assert_output --partial "$expected"
+
     expected="-f, --force"
     assert_output --partial "$expected"
+
     expected="--workers [workers]"
     assert_output --partial "$expected"
     printf '%s' "$output" > "$TEST_TMPDIR/optparam-command-help"
 
     run --separate-stderr --keep-empty-lines grep -E 'implicit=true|position=\$' "$TEST_TMPDIR/optparam-command-help"
+
     assert_failure 1
     assert_output ""
     assert_stderr ""
@@ -372,6 +439,7 @@ function test_non_boolean_optparam_help_positions() { # @test
     do
         # shellcheck disable=SC2086
         run_argivo valid/help/optparam-help.avo $invocation
+
         assert_success
         assert_output "$expected"
         assert_stderr ""
@@ -394,6 +462,7 @@ function test_boolean_optparam_help() { # @test
     do
         # shellcheck disable=SC2086
         run_argivo valid/help/optparam-help.avo $invocation
+
         assert_success
         assert_output "$expected"
         assert_stderr ""
@@ -405,17 +474,23 @@ function test_main_optparam_help() { # @test
     local expected
 
     run_argivo valid/options/main-optparams.avo --help
+
     assert_success
+
     expected="Main declarative options."
     assert_output --partial "$expected"
+
     expected="--count [count]"
     assert_output --partial "$expected"
+
     expected="--verbose [value]"
     assert_output --partial "$expected"
     assert_stderr ""
 
     run_argivo valid/options/main-optparams.avo --count --help
+
     assert_success
+
     expected=$'Usage: main-optparams.avo main [input] --count [count]\n'
     expected+=$'Execution count.\n\n'
     expected+=$'Parameters:\n'
@@ -429,27 +504,37 @@ function test_optparam_exclusion_help() { # @test
     local expected
 
     run_argivo valid/exclusions/optparam-exclusions.avo render --help
+
     assert_success
+
     expected="Mutually exclusive options:"
     assert_output --partial "$expected"
+
     expected="@format"
     assert_output --partial "$expected"
+
     expected="--json --xml --yaml"
     assert_output --partial "$expected"
     assert_stderr ""
 
     run_argivo valid/exclusions/optparam-exclusions.avo render --json --help
+
     assert_success
+
     expected="Mutually exclusive with:"
     assert_output --partial "$expected"
+
     expected="--xml --yaml"
     assert_output --partial "$expected"
     assert_stderr ""
 
     run_argivo valid/exclusions/optparam-exclusions.avo render --xml --help
+
     assert_success
+
     expected="Mutually exclusive with:"
     assert_output --partial "$expected"
+
     expected="--json --yaml"
     assert_output --partial "$expected"
     assert_stderr ""
@@ -467,28 +552,38 @@ function test_quoted_default_help_encoding() { # @test
     do
         # shellcheck disable=SC2086
         run_argivo valid/help/quoted-defaults.avo $invocation
+
         assert_success
+
         expected='default=stable'
         assert_output --partial "$expected"
+
         expected='default="Hello world"'
         assert_output --partial "$expected"
+
         expected='default=""'
         assert_output --partial "$expected"
+
         expected='default="He said \"hello\""'
         assert_output --partial "$expected"
+
         expected='default="C:\\Program Files\\Argivo"'
         assert_output --partial "$expected"
         assert_stderr ""
     done
 
     run_argivo valid/help/quoted-defaults.avo inspect --label --help
+
     assert_success
+
     expected='default="O'"'"'Reilly Media"'
     assert_output --partial "$expected"
     assert_stderr ""
 
     run_argivo valid/help/quoted-defaults.avo inspect --mirror --help
+
     assert_success
+
     expected='default="Hello world"'
     assert_output --partial "$expected"
     assert_stderr ""

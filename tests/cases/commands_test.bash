@@ -9,12 +9,16 @@ function test_main_execution_and_fallback() { # @test
     local expected
 
     run_argivo valid/commands/commands.avo
+
     assert_success
+
     expected=$'main:\n'
     assert_output "$expected"
 
     run_argivo valid/commands/commands.avo value
+
     assert_success
+
     expected=$'main:value\n'
     assert_output "$expected"
 }
@@ -24,7 +28,9 @@ function test_public_commands_and_aliases() { # @test
     local expected
 
     run_argivo valid/commands/commands.avo first s
+
     assert_success
+
     expected=$'first\nsecond:first\n'
     assert_output "$expected"
 }
@@ -34,7 +40,9 @@ function test_repeated_and_chained_commands() { # @test
     local expected
 
     run_argivo valid/commands/commands.avo first second first second
+
     assert_success
+
     expected=$'first\nsecond:first\nfirst\nsecond:first\n'
     assert_output "$expected"
 }
@@ -44,9 +52,12 @@ function test_command_failure_stops_sequence() { # @test
     local expected
 
     run_argivo valid/commands/command-failure.avo fail_now after
+
     assert_failure 23
+
     expected=$'before failure\n'
     assert_output "$expected"
+
     expected=$'failure detail\n'
     assert_stderr "$expected"
 }
@@ -58,20 +69,26 @@ function test_rejects_non_public_commands() { # @test
 
     for name in hidden _private; do
         run_argivo valid/commands/commands.avo "$name"
+
         assert_failure 1
+
         expected="error:"
         assert_output --partial "$expected"
     done
 
     for name in unknown argivo::trim; do
         run_argivo valid/commands/command-failure.avo "$name"
+
         assert_failure 1
+
         expected="error:"
         assert_output --partial "$expected"
     done
 
     run_argivo valid/execution_plan/execution-plan-atomicity.avo flag
+
     assert_failure 1
+
     expected="error:"
     assert_output --partial "$expected"
 }

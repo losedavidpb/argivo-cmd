@@ -10,11 +10,13 @@ function test_validator_discovery_safety() { # @test
 
     for type in text number natural integer float boolean path file directory command; do
         run_argivo valid/public/public-type.avo valid_type "$type"
+
         assert_success
     done
 
     for type in type "bad-name" "argivo::error" unknown; do
         run_argivo valid/public/public-type.avo valid_type "$type"
+
         assert_failure 1
     done
 }
@@ -22,9 +24,11 @@ function test_validator_discovery_safety() { # @test
 # Dispatch generic type validation
 function test_generic_type_dispatch() { # @test
     run_argivo valid/public/public-type.avo type_check TRUE boolean
+
     assert_success
 
     run_argivo valid/public/public-type.avo type_check value unknown
+
     assert_failure 1
 }
 
@@ -33,6 +37,7 @@ function test_concrete_validators() { # @test
     mkdir "$TEST_TMPDIR/directory" && : >"$TEST_TMPDIR/file"
 
     run_argivo valid/public/public-type.avo validate_empty_text
+
     assert_success
 
     local -a accepted=(
@@ -52,6 +57,7 @@ function test_concrete_validators() { # @test
     for row in "${accepted[@]}"; do
         IFS='|' read -r type value <<<"$row"
         run_argivo valid/public/public-type.avo validate "$type" "$value"
+
         assert_success
     done
 
@@ -70,6 +76,7 @@ function test_concrete_validators() { # @test
     for row in "${rejected[@]}"; do
         IFS='|' read -r type value <<<"$row"
         run_argivo valid/public/public-type.avo validate "$type" "$value"
+
         assert_failure 1
     done
 
@@ -77,6 +84,7 @@ function test_concrete_validators() { # @test
 
     for command in negative_number negative_integer negative_float; do
         run_argivo valid/public/public-type.avo "$command"
+
         assert_success
     done
 }
@@ -102,6 +110,7 @@ function test_type_invalid_arity() { # @test
 
     for helper in "${operations[@]}"; do
         run_argivo valid/public/public-type.avo invalid_arity "$helper"
+
         assert_failure 1
     done
 }

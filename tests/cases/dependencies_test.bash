@@ -11,18 +11,21 @@ function test_automatic_and_transitive_requirements() { # @test
     expected=$'base\nmiddle\ntop\n'
 
     run_argivo valid/dependencies/dependencies.avo top
+
     assert_success
     assert_output "$expected"
 
     expected=$'base\ndefaulted:default\noptional:<>\nmultiple\n'
 
     run_argivo valid/dependencies/dependencies.avo multiple
+
     assert_success
     assert_output "$expected"
 
     expected=$'base\nmiddle\nannounce\ntop\ntop\n'
 
     run_argivo valid/dependencies/dependencies.avo t --announce t
+
     assert_success
     assert_output "$expected"
 }
@@ -34,6 +37,7 @@ function test_requirement_failure_stops_dependant() { # @test
     expected=$'failing-base\n'
 
     run_argivo valid/dependencies/dependencies.avo needs_failure
+
     assert_failure 9
     assert_output "$expected"
 }
@@ -45,6 +49,7 @@ function test_internal_requirements() { # @test
     expected=$'hidden-plain\nhidden-default:hidden-default\nprivate-optional:<>\nrun\n'
 
     run_argivo valid/dependencies/internal-dependencies.avo run
+
     assert_success
     assert_output "$expected"
 }
@@ -56,18 +61,21 @@ function test_explicit_requirement_order() { # @test
     expected=$'mandatory:value\nneeds-mandatory\n'
 
     run_argivo valid/dependencies/dependencies.avo mandatory value needs_mandatory
+
     assert_success
     assert_output "$expected"
 
     expected="provided explicitly"
 
     run_argivo valid/dependencies/dependencies.avo needs_mandatory
+
     assert_failure 1
     assert_output --partial "$expected"
 
     expected="requires 'base' to appear before it"
 
     run_argivo valid/dependencies/dependencies.avo top base
+
     assert_failure 1
     assert_output --partial "$expected"
 }
@@ -89,6 +97,7 @@ function test_invalid_dependency_declarations() { # @test
 
     for fixture_name in "${fixtures[@]}"; do
         check_argivo "invalid/dependencies/$fixture_name.avo"
+
         assert_failure 1
         assert_output --partial "$expected"
     done
@@ -101,6 +110,7 @@ function test_requirement_optparam_values() { # @test
     expected=$'prepare:refresh=false:source=cache\ntop:prepared=cache\n'
 
     run_argivo valid/dependencies/optparam-dependencies.avo top
+
     assert_success
     assert_output "$expected"
     assert_stderr ""
@@ -108,6 +118,7 @@ function test_requirement_optparam_values() { # @test
     expected=$'prepare:refresh=true:source=live\ntop:prepared=live\n'
 
     run_argivo valid/dependencies/optparam-dependencies.avo prepare --refresh --source live top
+
     assert_success
     assert_output "$expected"
     assert_stderr ""
@@ -116,6 +127,7 @@ function test_requirement_optparam_values() { # @test
     expected+=$'prepare:refresh=false:source=fresh\n'
 
     run_argivo valid/dependencies/optparam-dependencies.avo top prepare --source fresh
+
     assert_success
     assert_output "$expected"
     assert_stderr ""
@@ -126,6 +138,7 @@ function test_requirement_quoted_defaults() { # @test
     local expected
 
     run_argivo valid/dependencies/quoted-defaults.avo publish
+
     assert_success
 
     expected=$'prepare:argc=2 message=<prepare workspace> source=<release candidate>\n'

@@ -203,7 +203,7 @@ if command -v shellcheck >/dev/null 2>&1; then
         status=1
     fi
 else
-    echo "SKIPPED (not installed)"
+    echo "SKIPPED"
 fi
 
 # Exit with a failure status if any validation failed
