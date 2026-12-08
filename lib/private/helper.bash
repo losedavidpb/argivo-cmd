@@ -94,6 +94,13 @@ function _argivo::help_script() {
         echo
         echo "Mutually exclusive commands:"
 
+        local exclusion_width=20
+
+        # Keep command groups aligned after the longest group name
+        while read -r group; do
+            ((${#group} + 1 > exclusion_width)) && exclusion_width=$((${#group} + 1))
+        done <<< "$exclusion_list"
+
         while read -r group; do
             grouped_commands=()
 
@@ -108,7 +115,7 @@ function _argivo::help_script() {
                 done
             done
 
-            printf "  %-20s %s\n" "@$group" "${grouped_commands[*]}"
+            printf "  %-*s %s\n" "$exclusion_width" "@$group" "${grouped_commands[*]}"
         done <<< "$exclusion_list"
     fi
 
@@ -119,6 +126,13 @@ function _argivo::help_script() {
         echo
         echo "Required commands:"
 
+        local requirement_width=20
+
+        # Keep requirements aligned after the longest command name
+        while read -r command; do
+            ((${#command} > requirement_width)) && requirement_width=${#command}
+        done <<< "$requirement_list"
+
         while read -r command; do
             requirements=()
 
@@ -128,7 +142,7 @@ function _argivo::help_script() {
                 requirements+=("$required")
             done
 
-            printf "  %-20s %s\n" "$command" "${requirements[*]}"
+            printf "  %-*s %s\n" "$requirement_width" "$command" "${requirements[*]}"
         done <<< "$requirement_list"
     fi
 }
@@ -294,12 +308,22 @@ function _argivo::print_help() {
         echo "Options:"
 
         local option
+        local option_usage
+        local option_width=20
+
+        # Keep descriptions aligned after the longest option usage
+        while read -r option; do
+            [[ -z "$option" ]] && continue
+            option_usage="$(_argivo::option_usage "$option" "$command")"
+            ((${#option_usage} > option_width)) && option_width=${#option_usage}
+        done <<< "$option_list"
 
         while read -r option; do
             [[ -z "$option" ]] && continue
+            option_usage="$(_argivo::option_usage "$option" "$command")"
 
-            printf "  %-20s %s\n" \
-                "$(_argivo::option_usage "$option" "$command")" \
+            printf "  %-*s %s\n" \
+                "$option_width" "$option_usage" \
                 "$(_argivo::get_option_description "$command" "$option")"
         done <<< "$option_list"
 
@@ -335,7 +359,13 @@ function _argivo::print_help() {
     # Show exclusions for the command
     if [[ -n "${_ARGIVO_EXCLUSIONS[$command]:-}" ]]; then
         local exclusion
+        local exclusion_width=15
         local exclusions_shown=false
+
+        # Keep exclusion members aligned after the longest group name
+        for exclusion in ${_ARGIVO_EXCLUSIONS[$command]}; do
+            ((${#exclusion} + 1 > exclusion_width)) && exclusion_width=$((${#exclusion} + 1))
+        done
 
         # Include all the commands of the @excl annotation
         for exclusion in ${_ARGIVO_EXCLUSIONS[$command]}; do
@@ -360,7 +390,7 @@ function _argivo::print_help() {
                     exclusions_shown=true
                 fi
 
-                printf "  %-15s %s\n" "@$exclusion" "${commands[*]}"
+                printf "  %-*s %s\n" "$exclusion_width" "@$exclusion" "${commands[*]}"
             fi
         done
     fi
@@ -394,9 +424,11 @@ function _argivo::print_parameters() {
     echo
     echo "Arguments:"
 
+    local max_name
     local max_descr
 
-    # Get the maximum length of the parameter descriptions for formatting
+    # Get the maximum name and description lengths for formatting
+    max_name="$(_argivo::max_param_name_length "$function_name")"
     max_descr="$(_argivo::max_param_description_length "$function_name")"
     max_descr=$((max_descr + 4))
 
@@ -412,8 +444,11 @@ function _argivo::print_parameters() {
         [[ -n "$type" ]] && meta="type=$type"
 
         # Check if the parameter has a default value
-        if [[ -n "${_ARGIVO_PARAM_DEFAULTS[$key]:-}" ]]; then
-            meta="${meta:+$meta, }default=${_ARGIVO_PARAM_DEFAULTS[$key]}"
+        if [[ "${_ARGIVO_PARAM_DEFAULT_SET[$key]:-false}" == "true" ]]; then
+            local encoded_default
+            encoded_default="$(_argivo::encode_default_for_help "${_ARGIVO_PARAM_DEFAULTS[$key]}")"
+
+            meta="${meta:+$meta, }default=$encoded_default"
         fi
 
         # Check if the parameter is optional
@@ -423,15 +458,15 @@ function _argivo::print_parameters() {
 
         # Parameter has metadata besides the description
         if [[ -n "$meta" ]]; then
-            printf "  %-12s %-*s [%s]\n" \
-                "$param" "$max_descr" \
+            printf "  %-*s %-*s [%s]\n" \
+                "$max_name" "$param" "$max_descr" \
                 "${_ARGIVO_PARAM_DESCRIPTIONS[$key]:-}" \
                 "$meta"
 
         # Parameter has no metadata, just show the description
         else
-            printf "  %-12s %s\n" \
-                "$param" \
+            printf "  %-*s %s\n" \
+                "$max_name" "$param" \
                 "${_ARGIVO_PARAM_DESCRIPTIONS[$key]:-}"
         fi
     done
@@ -581,12 +616,29 @@ function _argivo::print_optparam() {
 
     # Other declarative options always expose their declared default
     else
+        default="$(_argivo::encode_default_for_help "$default")"
         meta="${meta:+$meta, }default=$default"
     fi
 
     echo
     echo "Parameters:"
     printf "  %s  [%s]\n" "$parameter" "$meta"
+}
+
+# Encode decoded defaults in the canonical, annotation-compatible help form
+function _argivo::encode_default_for_help() {
+    local value="$1"
+
+    # Preserve the established unquoted display for simple defaults
+    if [[ -n "$value" && "$value" =~ $_ARGIVO_REGEX_SAFE_DEFAULT_DISPLAY ]]; then
+        printf '%s\n' "$value"
+        return 0
+    fi
+
+    # Escape decoder-sensitive characters before adding canonical double quotes
+    value="${value//\\/\\\\}"
+    value="${value//\"/\\\"}"
+    printf '"%s"\n' "$value"
 }
 
 # Get exclusion groups for an executable or declarative option
@@ -607,6 +659,7 @@ function _argivo::print_option_exclusions() {
     local option
     local group
     local member
+    local group_width=20
     local -A group_count=()
 
     # Count the number of options in each exclusion group for the command
@@ -619,6 +672,12 @@ function _argivo::print_option_exclusions() {
     done < <(_argivo::get_command_cli_options "$command")
 
     local heading_shown=false
+
+    # Keep option members aligned after the longest displayed group name
+    for group in "${!group_count[@]}"; do
+        ((${group_count[$group]} >= 2)) || continue
+        ((${#group} + 1 > group_width)) && group_width=$((${#group} + 1))
+    done
 
     # Exclusion groups that contain at least two options of the same command
     for group in $(printf '%s\n' "${!group_count[@]}" | sort); do
@@ -643,7 +702,7 @@ function _argivo::print_option_exclusions() {
             done
         done < <(_argivo::get_command_cli_options "$command")
 
-        printf "  %-20s %s\n" "@$group" "${members[*]}"
+        printf "  %-*s %s\n" "$group_width" "@$group" "${members[*]}"
     done
 }
 
@@ -654,7 +713,13 @@ function _argivo::print_option_help_exclusions() {
     local group
     local sibling
     local sibling_group
+    local group_width=15
     local heading_shown=false
+
+    # Keep sibling options aligned after the longest selected group name
+    for group in $(_argivo::get_option_exclusions "$command" "$option"); do
+        ((${#group} + 1 > group_width)) && group_width=$((${#group} + 1))
+    done
 
     # Inspect only the exclusion groups declared by the selected option
     for group in $(_argivo::get_option_exclusions "$command" "$option"); do
@@ -680,8 +745,23 @@ function _argivo::print_option_help_exclusions() {
             heading_shown=true
         fi
 
-        printf "  %-15s %s\n" "@$group" "${siblings[*]}"
+        printf "  %-*s %s\n" "$group_width" "@$group" "${siblings[*]}"
     done
+}
+
+# Get the display width for parameter names
+function _argivo::max_param_name_length() {
+    local command="$1"
+
+    local max_name=12
+    local param
+
+    # Preserve the established minimum while accommodating longer names
+    for param in ${_ARGIVO_PARAMS[$command]:-}; do
+        ((${#param} > max_name)) && max_name=${#param}
+    done
+
+    printf '%s\n' "$max_name"
 }
 
 # Get the length of the longest parameter description

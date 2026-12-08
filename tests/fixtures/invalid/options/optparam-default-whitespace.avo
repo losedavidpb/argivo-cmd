@@ -5,7 +5,7 @@ function main() {
     :;
 }
 
-# @optparam label type=text default="two words"
+# @optparam label type=text default= "two words"
 function deploy() {
     :;
 }

@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :
+}
+
+# @optparam label type=text default="one value" default='two values'
+function target() {
+    :
+}

@@ -62,7 +62,7 @@ function test_unrelated_exclusion_namespaces() { # @test
     assert_output --partial "$expected"
 }
 
-# Test :: Resolve declarative exclusion groups per command occurrence
+# Resolve declarative exclusion groups per command occurrence
 function test_optparam_exclusion_scoping() { # @test
     local expected
 
@@ -74,6 +74,7 @@ function test_optparam_exclusion_scoping() { # @test
 
     run_argivo valid/exclusions/optparam-exclusions.avo \
         render --json --compact render --yaml export --json
+
     assert_success
     expected=$'render:true:false:true\nrender:false:true:false\nexport:true:false\n'
     assert_output "$expected"
@@ -86,7 +87,7 @@ function test_optparam_exclusion_scoping() { # @test
     assert_stderr ""
 }
 
-# Test :: Reject declarative and mixed option exclusion conflicts atomically
+# Reject declarative and mixed option exclusion conflicts atomically
 function test_optparam_exclusion_conflicts() { # @test
     local expected
     local invocation

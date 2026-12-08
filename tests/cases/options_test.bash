@@ -239,7 +239,7 @@ function test_optparam_invocation_failures() { # @test
     done
 }
 
-# Test :: Resolve declarative options on main with the same runtime rules
+# Resolve declarative options on main with the same runtime rules
 function test_main_optparam_resolution() { # @test
     local expected
 
@@ -268,7 +268,7 @@ function test_main_optparam_resolution() { # @test
     assert_stderr ""
 }
 
-# Test :: Reject invalid and duplicate declarative options on main
+# Reject invalid and duplicate declarative options on main
 function test_main_optparam_failures() { # @test
     local expected
     local invocation
@@ -285,4 +285,68 @@ function test_main_optparam_failures() { # @test
         assert_output --partial "$expected"
         assert_stderr ""
     done
+}
+
+# Resolve quoted and empty declarative option defaults positionally
+function test_quoted_optparam_defaults() { # @test
+    local expected
+
+    run_argivo valid/options/quoted-defaults.avo
+    assert_success
+    expected=$'main:argc=1 audience=<Canary Islands team>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/options/quoted-defaults.avo --audience "Irish team"
+    assert_success
+    expected=$'main:argc=1 audience=<Irish team>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/options/quoted-defaults.avo publish
+    assert_success
+    expected=$'publish:argc=3 target=<registry> label=<release candidate> note=<>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/options/quoted-defaults.avo publish --label
+    assert_success
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/options/quoted-defaults.avo publish --note
+    assert_success
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/options/quoted-defaults.avo publish custom --label "final release"
+    assert_success
+    expected=$'publish:argc=3 target=<custom> label=<final release> note=<>\n'
+    assert_output "$expected"
+    assert_stderr ""
+}
+
+# Isolate quoted defaults across repeated command occurrences
+function test_quoted_optparam_defaults_on_repeated_commands() { # @test
+    local expected
+
+    run_argivo valid/options/quoted-defaults.avo \
+        publish --label "first release" publish --label
+    assert_success
+    expected=$'publish:argc=3 target=<registry> label=<first release> note=<>\n'
+    expected+=$'publish:argc=3 target=<registry> label=<release candidate> note=<>\n'
+    assert_output "$expected"
+    assert_stderr ""
+}
+
+# Keep executable handlers compatible with quoted declarative defaults
+function test_quoted_optparam_defaults_with_handlers() { # @test
+    local expected
+
+    run_argivo valid/options/quoted-defaults.avo handled --announce
+    assert_success
+    expected=$'handler:announce message=<announcement text>\n'
+    expected+=$'handled:argc=1 label=<handler default>\n'
+    assert_output "$expected"
+    assert_stderr ""
 }

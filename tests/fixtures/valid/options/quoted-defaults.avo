@@ -1,0 +1,26 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @optparam audience default="Canary Islands team" type=text
+function main() {
+    printf 'main:argc=%d audience=<%s>\n' "$#" "$1"
+}
+
+# @param target type=text default=registry
+# @optparam label type=text default='release candidate'
+# @optparam note type=text default=""
+function publish() {
+    printf 'publish:argc=%d target=<%s> label=<%s> note=<%s>\n' \
+        "$#" "$1" "$2" "$3"
+}
+
+# @optparam label type=text default="handler default"
+function handled() {
+    printf 'handled:argc=%d label=<%s>\n' "$#" "$1"
+}
+
+# @option handled
+# @param message type=text default="announcement text"
+function announce() {
+    printf 'handler:announce message=<%s>\n' "$1"
+}

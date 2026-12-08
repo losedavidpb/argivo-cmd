@@ -113,6 +113,44 @@ function test_script_help_aligns_command_descriptions() { # @test
     assert_stderr ""
 }
 
+# Align argument, metadata, and option columns after long names
+function test_command_help_aligns_dynamic_columns() { # @test
+    local expected
+
+    run_argivo valid/help/help-alignment.avo inspect --help
+    assert_success
+    assert_stderr ""
+
+    printf '%s' "$output" > "$TEST_TMPDIR/aligned-help"
+
+    # shellcheck disable=SC2016
+    run --separate-stderr --keep-empty-lines awk '
+        /Short argument\./ {
+            short_argument = index($0, "Short argument.")
+            short_metadata = index($0, "[type=")
+        }
+        /Long argument\./ {
+            long_argument = index($0, "Long argument.")
+            long_metadata = index($0, "[type=")
+        }
+        /Short option\./ { short_option = index($0, "Short option.") }
+        /Long option\./ { long_option = index($0, "Long option.") }
+        END {
+            if (short_argument > 0 && short_option > 0 &&
+                short_argument == long_argument &&
+                short_metadata == long_metadata &&
+                short_option == long_option) {
+                print "aligned"
+            }
+        }
+    ' "$TEST_TMPDIR/aligned-help"
+
+    assert_success
+    expected=$'aligned\n'
+    assert_output "$expected"
+    assert_stderr ""
+}
+
 # Produce complete exact help for an undocumented command
 function test_exact_undocumented_command_help() { # @test
     local expected
@@ -362,7 +400,7 @@ function test_boolean_optparam_help() { # @test
     done
 }
 
-# Test :: Include main declarative options in script and option help
+# Include main declarative options in script and option help
 function test_main_optparam_help() { # @test
     local expected
 
@@ -386,7 +424,7 @@ function test_main_optparam_help() { # @test
     assert_stderr ""
 }
 
-# Test :: Show declarative and executable options in shared exclusion groups
+# Show declarative and executable options in shared exclusion groups
 function test_optparam_exclusion_help() { # @test
     local expected
 
@@ -413,6 +451,45 @@ function test_optparam_exclusion_help() { # @test
     expected="Mutually exclusive with:"
     assert_output --partial "$expected"
     expected="--json --yaml"
+    assert_output --partial "$expected"
+    assert_stderr ""
+}
+
+
+# Canonically encode quoted and empty defaults in every help view
+function test_quoted_default_help_encoding() { # @test
+    local invocation expected
+
+    for invocation in \
+        "inspect --help" \
+        "--help inspect" \
+        "inspect supplied --help"
+    do
+        # shellcheck disable=SC2086
+        run_argivo valid/help/quoted-defaults.avo $invocation
+        assert_success
+        expected='default=stable'
+        assert_output --partial "$expected"
+        expected='default="Hello world"'
+        assert_output --partial "$expected"
+        expected='default=""'
+        assert_output --partial "$expected"
+        expected='default="He said \"hello\""'
+        assert_output --partial "$expected"
+        expected='default="C:\\Program Files\\Argivo"'
+        assert_output --partial "$expected"
+        assert_stderr ""
+    done
+
+    run_argivo valid/help/quoted-defaults.avo inspect --label --help
+    assert_success
+    expected='default="O'"'"'Reilly Media"'
+    assert_output --partial "$expected"
+    assert_stderr ""
+
+    run_argivo valid/help/quoted-defaults.avo inspect --mirror --help
+    assert_success
+    expected='default="Hello world"'
     assert_output --partial "$expected"
     assert_stderr ""
 }

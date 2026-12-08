@@ -413,9 +413,13 @@ function _argivo::validate_parameter_syntax() {
         return 1
     fi
 
-    # Split the annotation into its name, metadata, and description tokens
     local -a parts=()
-    read -r -a parts <<< "$value"
+
+    # Split the annotation into its name, metadata, and description tokens
+    if ! _argivo::scan_typed_annotation "$value" parts; then
+        echo "error: invalid @param syntax"
+        return 1
+    fi
 
     # Track metadata names so each property can only be declared once
     local -A seen=()
@@ -439,8 +443,10 @@ function _argivo::validate_parameter_syntax() {
             ;;
 
             default=*)
+                local decoded_default
+
                 # Check default syntax
-                if ! [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
+                if ! _argivo::decode_default_token "$token" decoded_default; then
                     echo "error: invalid @param syntax"
                     return 1
                 fi
@@ -482,9 +488,10 @@ function _argivo::get_typed_metadata() {
     local value="$1"
     local requested="$2"
 
-    # Split the annotation so metadata can be inspected token by token
     local -a parts=()
-    read -r -a parts <<< "$value"
+
+    # Split the annotation so metadata can be inspected token by token
+    _argivo::scan_typed_annotation "$value" parts || return 1
 
     local i token
 
@@ -503,10 +510,12 @@ function _argivo::get_typed_metadata() {
             continue
         fi
 
+        local decoded_default
+
         # Check for token "default"
-        if [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
+        if _argivo::decode_default_token "$token" decoded_default; then
             if [[ "$requested" == "default" ]]; then
-                printf '%s\n' "${BASH_REMATCH[1]}"
+                printf '%s\n' "$decoded_default"
                 return 0
             fi
 
@@ -534,9 +543,13 @@ function _argivo::validate_optparam_syntax() {
         return 1
     fi
 
-    # Split the annotation into its name, metadata, and description tokens
     local -a parts=()
-    read -r -a parts <<< "$value"
+
+    # Split the annotation into its name, metadata, and description tokens
+    if ! _argivo::scan_typed_annotation "$value" parts; then
+        echo "error: invalid @optparam syntax"
+        return 1
+    fi
 
     # Track metadata names and the boundary where the description starts
     local -A seen=()
@@ -581,8 +594,10 @@ function _argivo::validate_optparam_syntax() {
                     return 1
                 fi
 
+				local decoded_default
+
                 # Check default syntax
-                if ! [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
+                if ! _argivo::decode_default_token "$token" decoded_default; then
                     echo "error: invalid @optparam syntax"
                     return 1
                 fi
@@ -639,20 +654,24 @@ function _argivo::validate_optparam_metadata() {
     local optparam="$2"
     local type=""
     local default=""
+    local default_declared=false
 
     # The declared identifier must also produce a valid long option name
-    if [[ ! "$(_argivo::get_option_cli_name "$optparam")" =~ ^[a-zA-Z][a-zA-Z0-9-]*$ ]]; then
+    if [[ ! "$(_argivo::get_option_cli_name "$optparam")" =~ $_ARGIVO_REGEX_LONG_OPTION_NAME ]]; then
         echo "error: invalid @optparam name: $optparam"
         return 1
     fi
 
-    # Resolve the shared typed-value metadata before applying optparam rules
     type="$(_argivo::get_typed_metadata "$value" type 2>/dev/null || true)"
-    default="$(_argivo::get_typed_metadata "$value" default 2>/dev/null || true)"
+
+    # Resolve the shared typed-value metadata before applying optparam rules
+    if default="$(_argivo::get_typed_metadata "$value" default 2>/dev/null)"; then
+        default_declared=true
+    fi
 
     # Boolean optparams use presence semantics and canonical true/false values
     if [[ "$type" == "boolean" ]]; then
-        if [[ -n "$default" ]]; then
+        if $default_declared; then
             echo "error: boolean @optparam '$optparam' cannot declare a default"
             return 1
         fi
@@ -667,7 +686,7 @@ function _argivo::validate_optparam_metadata() {
     fi
 
     # Every non-boolean declarative option needs an initial value
-    if [[ -z "$default" ]]; then
+    if ! $default_declared; then
         echo "error: non-boolean @optparam '$optparam' requires a default"
         return 1
     fi
@@ -854,6 +873,8 @@ function _argivo::validate_internal_command_requirements() {
     local required
     local param
     local key
+    local default_set
+    local optional
     local visibility
     local missing_params_text
 
@@ -878,8 +899,11 @@ function _argivo::validate_internal_command_requirements() {
             # Collect arguments that cannot be inferred automatically
             for param in ${_ARGIVO_PARAMS[$required]:-}; do
                 key="$required:$param"
+                default_set="${_ARGIVO_PARAM_DEFAULT_SET[$key]:-false}"
+                optional="${_ARGIVO_PARAM_OPTIONAL[$key]:-false}"
 
-                if [[ -z "${_ARGIVO_PARAM_DEFAULTS[$key]:-}" && "${_ARGIVO_PARAM_OPTIONAL[$key]:-false}" != "true" ]]; then
+                # Parameters without a default or optional marker require user input
+                if [[ "$default_set" != "true" && "$optional" != "true" ]]; then
                     missing_params+=("$param")
                 fi
             done

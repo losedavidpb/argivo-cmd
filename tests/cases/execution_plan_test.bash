@@ -10,6 +10,7 @@ function test_complete_plan_order_and_alignment() { # @test
 
     run_argivo valid/execution_plan/execution-plan.avo \
         prepare ready deploy one two --tag blue deploy three
+
     assert_success
     assert_stderr ""
     assert_output ""
@@ -58,6 +59,7 @@ function test_optparam_plan_alignment() { # @test
 
     run_argivo valid/execution_plan/optparam-execution-plan.avo \
         deploy one --workers 4 deploy two --clean
+
     assert_success
     assert_stderr ""
 

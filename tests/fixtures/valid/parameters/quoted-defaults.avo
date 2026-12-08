@@ -1,0 +1,82 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @param greeting type=text default='Hello everyone'
+function main() {
+    printf 'main:argc=%d greeting=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default="Hello world"
+function double_quoted() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value default='Dia dhuit everyone' type=text
+function single_quoted() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default="  padded value  "
+function padded() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default=""
+function empty_default() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default='He said "hello"'
+function inactive_quote() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default="O'Reilly Media"
+function inactive_single_quote() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default="He said \"hello\""
+function escaped_double_quote() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default='It\'s ready'
+function escaped_single_quote() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default='C:\Program Files'
+function literal_backslash() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default="left\\right"
+function escaped_backslash() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default="$HOME/My files"
+function literal_variable() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default="\$HOME/My files"
+function preserved_non_escape() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default='$(touch should-not-exist)'
+function literal_substitution() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default='`touch backtick-should-not-exist`'
+function literal_backticks() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}
+
+# @param value type=text default=Hello world
+function unquoted_description() {
+    printf 'argc=%d value=<%s>\n' "$#" "$1"
+}

@@ -35,6 +35,7 @@ declare -A _ARGIVO_HIDDEN
 # Available properties for user-defined parameters
 declare -A _ARGIVO_PARAM_TYPES
 declare -A _ARGIVO_PARAM_DEFAULTS
+declare -A _ARGIVO_PARAM_DEFAULT_SET
 declare -A _ARGIVO_PARAM_OPTIONAL
 declare -A _ARGIVO_PARAM_DESCRIPTIONS
 
@@ -42,6 +43,7 @@ declare -A _ARGIVO_PARAM_DESCRIPTIONS
 declare -A _ARGIVO_OPTPARAMS
 declare -A _ARGIVO_OPTPARAM_TYPES
 declare -A _ARGIVO_OPTPARAM_DEFAULTS
+declare -A _ARGIVO_OPTPARAM_DEFAULT_SET
 declare -A _ARGIVO_OPTPARAM_DESCRIPTIONS
 declare -A _ARGIVO_OPTPARAM_EXCLUSIONS
 
@@ -70,6 +72,7 @@ function _argivo::parse_script() {
     local param_name=""
     local param_type=""
     local param_default=""
+    local param_default_set=false
     local param_optional=false
     local param_exclusion=""
 
@@ -84,10 +87,12 @@ function _argivo::parse_script() {
     local -A curr_param_descr=()
     local -A curr_param_types=()
     local -A curr_param_defaults=()
+    local -A curr_param_default_set=()
     local -A curr_param_optional=()
     local -A curr_optparam_descr=()
     local -A curr_optparam_types=()
     local -A curr_optparam_defaults=()
+    local -A curr_optparam_default_set=()
     local -A curr_optparam_exclusions=()
 
     local line
@@ -172,12 +177,20 @@ function _argivo::parse_script() {
 
             # Annotations must only be used before the function declaration
             if [[ "$is_function_section" == false ]]; then
-                read -r -a parts <<< "${BASH_REMATCH[2]}"
+                local annotation_tail="${BASH_REMATCH[2]}"
+                local annotation_name="${BASH_REMATCH[1]}"
+                local -a parts=()
+
+                # Let the checker report malformed quoted metadata consistently
+                if ! _argivo::scan_typed_annotation "$annotation_tail" parts; then
+                    read -r -a parts <<< "$annotation_tail"
+                fi
 
                 param_descr=""
-                param_name="${BASH_REMATCH[1]}"
+                param_name="$annotation_name"
                 param_type=""
                 param_default=""
+                param_default_set=false
                 param_optional=false
 
                 local i
@@ -193,8 +206,8 @@ function _argivo::parse_script() {
                     fi
 
                     # Default comment
-                    if [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
-                        param_default="${BASH_REMATCH[1]}"
+                    if _argivo::decode_default_token "$token" param_default; then
+                        param_default_set=true
                         continue
                     fi
 
@@ -214,6 +227,7 @@ function _argivo::parse_script() {
                 curr_param_descr["$param_name"]="$param_descr"
                 curr_param_types["$param_name"]="$param_type"
                 curr_param_defaults["$param_name"]="$param_default"
+                curr_param_default_set["$param_name"]="$param_default_set"
                 curr_param_optional["$param_name"]="$param_optional"
             fi
 
@@ -227,12 +241,20 @@ function _argivo::parse_script() {
 
             # Annotations must only be used before the function declaration
             if [[ "$is_function_section" == false ]]; then
-                read -r -a parts <<< "${BASH_REMATCH[2]}"
+                local annotation_tail="${BASH_REMATCH[2]}"
+                local annotation_name="${BASH_REMATCH[1]}"
+                local -a parts=()
+
+                # Let the checker report malformed quoted metadata consistently
+                if ! _argivo::scan_typed_annotation "$annotation_tail" parts; then
+                    read -r -a parts <<< "$annotation_tail"
+                fi
 
                 param_descr=""
-                param_name="${BASH_REMATCH[1]}"
+                param_name="$annotation_name"
                 param_type=""
                 param_default=""
+                param_default_set=false
                 param_exclusion=""
 
                 local i
@@ -248,8 +270,8 @@ function _argivo::parse_script() {
                     fi
 
                     # Default comment
-                    if [[ "$token" =~ $_ARGIVO_REGEX_DEFAULT_TOKEN ]]; then
-                        param_default="${BASH_REMATCH[1]}"
+                    if _argivo::decode_default_token "$token" param_default; then
+                        param_default_set=true
                         continue
                     fi
 
@@ -269,6 +291,7 @@ function _argivo::parse_script() {
                 curr_optparam_descr["$param_name"]="$param_descr"
                 curr_optparam_types["$param_name"]="$param_type"
                 curr_optparam_defaults["$param_name"]="$param_default"
+                curr_optparam_default_set["$param_name"]="$param_default_set"
                 curr_optparam_exclusions["$param_name"]="$param_exclusion"
             fi
 
@@ -376,6 +399,7 @@ function _argivo::parse_script() {
                     _ARGIVO_PARAM_DESCRIPTIONS["$function_name:$param"]="${curr_param_descr[$param]}"
                     _ARGIVO_PARAM_TYPES["$function_name:$param"]="${curr_param_types[$param]}"
                     _ARGIVO_PARAM_DEFAULTS["$function_name:$param"]="${curr_param_defaults[$param]}"
+                    _ARGIVO_PARAM_DEFAULT_SET["$function_name:$param"]="${curr_param_default_set[$param]}"
                     _ARGIVO_PARAM_OPTIONAL["$function_name:$param"]="${curr_param_optional[$param]}"
                 done
             fi
@@ -391,6 +415,7 @@ function _argivo::parse_script() {
                     _ARGIVO_OPTPARAM_DESCRIPTIONS["$function_name:$optparam"]="${curr_optparam_descr[$optparam]}"
                     _ARGIVO_OPTPARAM_TYPES["$function_name:$optparam"]="${curr_optparam_types[$optparam]}"
                     _ARGIVO_OPTPARAM_DEFAULTS["$function_name:$optparam"]="${curr_optparam_defaults[$optparam]}"
+                    _ARGIVO_OPTPARAM_DEFAULT_SET["$function_name:$optparam"]="${curr_optparam_default_set[$optparam]}"
                     _ARGIVO_OPTPARAM_EXCLUSIONS["$function_name:$optparam"]="${curr_optparam_exclusions[$optparam]}"
                 done
             fi
@@ -427,10 +452,12 @@ function _argivo::parse_script() {
             curr_param_descr=()
             curr_param_types=()
             curr_param_defaults=()
+            curr_param_default_set=()
             curr_param_optional=()
             curr_optparam_descr=()
             curr_optparam_types=()
             curr_optparam_defaults=()
+            curr_optparam_default_set=()
             curr_optparam_exclusions=()
         fi
     done < "$_script"

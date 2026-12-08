@@ -1,0 +1,20 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+PREPARED=""
+
+function main() {
+    :
+}
+
+# @param message type=text default="prepare workspace"
+# @optparam source type=text default='release candidate'
+function prepare() {
+    PREPARED="$1|$2"
+    printf 'prepare:argc=%d message=<%s> source=<%s>\n' "$#" "$1" "$2"
+}
+
+# @req prepare
+function publish() {
+    printf 'publish:prepared=<%s>\n' "$PREPARED"
+}

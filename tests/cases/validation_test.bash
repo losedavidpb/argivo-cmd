@@ -110,7 +110,7 @@ function test_optparam_metadata_orders_are_valid() { # @test
     assert_stderr ""
 }
 
-# Test :: Reject invalid or misplaced optparam exclusion metadata
+# Reject invalid or misplaced optparam exclusion metadata
 function test_optparam_exclusion_metadata_is_validated() { # @test
     local expected
     local i
@@ -227,4 +227,87 @@ function test_check_false_missing_main_behaviour() { # @test
     assert_failure 1
     expected="error: missing main function"
     assert_output --partial "$expected"
+}
+
+# Reject malformed quoted defaults with compatible syntax diagnostics
+function test_malformed_quoted_defaults_are_rejected() { # @test
+    local expected name
+    local -a param_fixtures=(
+        param-malformed-default
+        param-unterminated-double-default
+        param-unterminated-single-default
+        param-mismatched-default-quotes
+        param-default-quoted-suffix
+        param-default-escaped-closing-quote
+    )
+
+    for name in "${param_fixtures[@]}"; do
+        check_argivo "invalid/parameters/$name.avo"
+        assert_failure 1
+        expected="error: invalid @param syntax"
+        assert_output --partial "$expected"
+        assert_stderr ""
+    done
+
+    for name in optparam-malformed-default optparam-default-whitespace \
+        optparam-unterminated-default
+    do
+        check_argivo "invalid/options/$name.avo"
+        assert_failure 1
+        expected="error: invalid @optparam syntax"
+        assert_output --partial "$expected"
+        assert_stderr ""
+    done
+
+    check_argivo invalid/options/optparam-after-description-quoted-default.avo
+    assert_failure 1
+    expected="error: @optparam metadata cannot follow its description"
+    assert_output --partial "$expected"
+    assert_stderr ""
+}
+
+# Apply existing semantic validation to decoded quoted defaults
+function test_quoted_default_semantics_are_validated() { # @test
+    local expected
+
+    check_argivo invalid/parameters/param-invalid-quoted-default.avo
+    assert_failure 1
+    expected="error: invalid default value 'two values' for parameter 'count'"
+    assert_output --partial "$expected"
+    assert_stderr ""
+
+    check_argivo invalid/parameters/param-empty-natural-default.avo
+    assert_failure 1
+    expected="error: invalid default value '' for parameter 'count'"
+    assert_output --partial "$expected"
+    assert_stderr ""
+
+    check_argivo invalid/parameters/param-quoted-default-without-type.avo
+    assert_failure 1
+    expected="error: default value 'two words' declared without a parameter type for 'value'"
+    assert_output --partial "$expected"
+    assert_stderr ""
+
+    check_argivo invalid/options/optparam-quoted-boolean-default.avo
+    assert_failure 1
+    expected="error: boolean @optparam 'clean' cannot declare a default"
+    assert_output --partial "$expected"
+    assert_stderr ""
+}
+
+# Reject duplicate default metadata across quoted and unquoted forms
+function test_duplicate_quoted_defaults_are_rejected() { # @test
+    local expected
+
+    check_argivo invalid/parameters/param-duplicate-quoted-default.avo
+    assert_failure 1
+    expected="error: duplicate @param metadata: default"
+    assert_output --partial "$expected"
+    assert_stderr ""
+
+    check_argivo invalid/options/optparam-duplicate-quoted-default.avo
+    assert_failure 1
+    expected="error: duplicate @optparam metadata: default"
+    assert_output --partial "$expected"
+    assert_stderr ""
 }

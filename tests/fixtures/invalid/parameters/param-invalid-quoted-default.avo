@@ -1,0 +1,11 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @param count type=natural default="two values"
+function target() {
+    :
+}
+
+function main() {
+    :
+}

@@ -165,3 +165,135 @@ function test_parameter_metadata_order_execution() { # @test
     assert_output "$expected"
     assert_stderr ""
 }
+
+# Resolve quoted, padded, and empty defaults as one parameter value
+function test_quoted_parameter_defaults() { # @test
+    local expected
+
+    run_argivo valid/parameters/quoted-defaults.avo
+    assert_success
+    expected=$'main:argc=1 greeting=<Hello everyone>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo double_quoted
+    assert_success
+    expected=$'argc=1 value=<Hello world>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo single_quoted
+    assert_success
+    expected=$'argc=1 value=<Dia dhuit everyone>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo padded
+    assert_success
+    expected=$'argc=1 value=<  padded value  >\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo empty_default
+    assert_success
+    expected=$'argc=1 value=<>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo double_quoted "Good evening"
+    assert_success
+    expected=$'argc=1 value=<Good evening>\n'
+    assert_output "$expected"
+    assert_stderr ""
+}
+
+# Decode only the active quote delimiter and backslash
+function test_quoted_parameter_default_escaping() { # @test
+    local command expected
+    local -a commands=(
+        inactive_quote
+        inactive_single_quote
+        escaped_double_quote
+        escaped_single_quote
+        literal_backslash
+        escaped_backslash
+    )
+    local -a values=(
+        'He said "hello"'
+        "O'Reilly Media"
+        'He said "hello"'
+        "It's ready"
+        'C:\Program Files'
+        'left\right'
+    )
+    local i
+
+    for ((i = 0; i < ${#commands[@]}; i++)); do
+        command="${commands[$i]}"
+        run_argivo valid/parameters/quoted-defaults.avo "$command"
+        assert_success
+        expected="argc=1 value=<${values[$i]}>"$'\n'
+        assert_output "$expected"
+        assert_stderr ""
+    done
+}
+
+# Keep shell-like annotation text literal and free of side effects
+function test_quoted_parameter_defaults_are_not_evaluated() { # @test
+    local expected
+
+    run_argivo valid/parameters/quoted-defaults.avo literal_variable
+    assert_success
+    # shellcheck disable=SC2016
+    expected='$HOME/My files'
+    assert_output "argc=1 value=<$expected>"$'\n'
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo preserved_non_escape
+    assert_success
+    # shellcheck disable=SC2016
+    expected='\$HOME/My files'
+    assert_output "argc=1 value=<$expected>"$'\n'
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo literal_substitution
+    assert_success
+    # shellcheck disable=SC2016
+    expected='$(touch should-not-exist)'
+    assert_output "argc=1 value=<$expected>"$'\n'
+    assert_stderr ""
+    assert_not_exists "$TEST_TMPDIR/should-not-exist"
+
+    run_argivo valid/parameters/quoted-defaults.avo literal_backticks
+    assert_success
+    # shellcheck disable=SC2016
+    expected='`touch backtick-should-not-exist`'
+    assert_output "argc=1 value=<$expected>"$'\n'
+    assert_stderr ""
+    assert_not_exists "$TEST_TMPDIR/backtick-should-not-exist"
+}
+
+# Preserve established unquoted default and description boundaries
+function test_unquoted_parameter_default_compatibility() { # @test
+    local expected
+
+    run_argivo valid/parameters/parameters.avo defaulted
+    assert_success
+    expected=$'argc=1 value=<fallback>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo unquoted_description
+    assert_success
+    expected=$'argc=1 value=<Hello>\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    run_argivo valid/parameters/quoted-defaults.avo unquoted_description --help
+    assert_success
+    expected='world'
+    assert_output --partial "$expected"
+    expected='type=text, default=Hello'
+    assert_output --partial "$expected"
+    assert_stderr ""
+}

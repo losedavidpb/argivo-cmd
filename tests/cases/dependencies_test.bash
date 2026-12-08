@@ -120,3 +120,17 @@ function test_requirement_optparam_values() { # @test
     assert_output "$expected"
     assert_stderr ""
 }
+
+# Insert quoted parameter and declarative-option defaults for requirements
+function test_requirement_quoted_defaults() { # @test
+    local expected
+
+    run_argivo valid/dependencies/quoted-defaults.avo publish
+    assert_success
+
+    expected=$'prepare:argc=2 message=<prepare workspace> source=<release candidate>\n'
+    expected+=$'publish:prepared=<prepare workspace|release candidate>\n'
+
+    assert_output "$expected"
+    assert_stderr ""
+}

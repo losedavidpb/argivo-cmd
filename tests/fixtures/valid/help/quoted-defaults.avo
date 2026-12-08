@@ -1,0 +1,17 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :
+}
+
+# @param safe type=text default=stable
+# @param spaced type=text default="Hello world"
+# @param empty type=text default=''
+# @param quoted type=text default='He said "hello"'
+# @param path type=text default='C:\Program Files\Argivo'
+# @optparam label type=text default="O'Reilly Media" Deployment label.
+# @optparam mirror type=text default='Hello world' Mirrored parameter value.
+function inspect() {
+    :
+}

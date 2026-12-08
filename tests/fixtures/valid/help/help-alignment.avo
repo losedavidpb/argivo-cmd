@@ -1,0 +1,15 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :
+}
+
+# @desc Show dynamically aligned help columns.
+# @param short type=text default=one Short argument.
+# @param exceptionally_long_parameter_name type=text default=two Long argument.
+# @optparam brief type=text default=one Short option.
+# @optparam exceptionally_long_declarative_option type=text default=two Long option.
+function inspect() {
+    :
+}
