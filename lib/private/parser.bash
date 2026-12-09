@@ -118,6 +118,34 @@ function _argivo::parse_script() {
         # Ignore declarations inside multiline quoted strings
         [[ -n "$previous_quote_state" ]] && continue
 
+        # A commented function declaration consumes the annotations that would
+        # otherwise leak into the next active function
+        # shellcheck disable=SC2155
+        local commented_function_name="$(_argivo::get_commented_function_name "$line")"
+
+        if [[ -n "$commented_function_name" ]]; then
+            curr_descr=""
+            curr_alias=""
+            curr_hidden=false
+            curr_option=""
+            curr_params=()
+            curr_optparams=()
+            curr_examples=()
+            curr_exclusions=()
+            curr_requires=()
+            curr_param_descr=()
+            curr_param_types=()
+            curr_param_defaults=()
+            curr_param_default_set=()
+            curr_param_optional=()
+            curr_optparam_descr=()
+            curr_optparam_types=()
+            curr_optparam_defaults=()
+            curr_optparam_default_set=()
+            curr_optparam_exclusions=()
+            continue
+        fi
+
         # Check for directives in the form of:
         # @argivo key=value
         if [[ "$line" =~ $_ARGIVO_REGEX_DIRECTIVE ]]; then

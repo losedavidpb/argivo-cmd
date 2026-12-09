@@ -11,6 +11,7 @@ _ARGIVO_SYNTAX_LOADED=true
 # General
 _ARGIVO_REGEX_EMPTY="^[[:space:]]*$"
 _ARGIVO_REGEX_OPEN_BRACE="^[[:space:]]*\{([[:space:]]*#.*)?$"
+_ARGIVO_REGEX_COMMENTED_LINE="^[[:space:]]*#[[:space:]]?(.*)$"
 _ARGIVO_REGEX_ANNOTATION="^[[:space:]]*#[[:space:]]*@([[:alpha:]_][[:alnum:]_-]*)[[:space:]]*(.*)?$"
 _ARGIVO_REGEX_SHEBANG="^#!/usr/bin/env argivo$"
 

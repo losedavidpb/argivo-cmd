@@ -1,0 +1,17 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @desc Disabled command metadata must not leak into main.
+# @alias halt
+# @param service Disabled parameter metadata.
+# function stop() {
+#     printf 'Stopping %s\n' "$service"
+# }
+
+# function disabled_without_metadata() {
+#     echo "Disabled"
+# }
+
+function main() {
+    :;
+}

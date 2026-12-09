@@ -43,6 +43,25 @@ function test_supported_structures_are_valid() { # @test
     done
 }
 
+# Ignore annotations belonging to a commented function declaration
+function test_commented_function_discards_its_annotations() { # @test
+    local expected
+
+    check_argivo valid/validation/commented-functions.avo
+
+    assert_success
+
+    expected="No issues found"
+    assert_output --partial "$expected"
+    assert_stderr ""
+
+    run_argivo valid/validation/commented-functions.avo
+
+    assert_success
+    assert_output ""
+    assert_stderr ""
+}
+
 # Reject every malformed structural or semantic declaration
 function test_invalid_declarations_are_rejected() { # @test
     local expected

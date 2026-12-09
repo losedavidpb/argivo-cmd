@@ -26,6 +26,19 @@ function _argivo::get_function_name() {
     echo "$result"
 }
 
+# Extract a function name from a commented declaration
+function _argivo::get_commented_function_name() {
+    local line="$1"
+
+    # Remove one comment marker before applying the normal declaration grammar
+    if [[ "$line" =~ $_ARGIVO_REGEX_COMMENTED_LINE ]]; then
+        _argivo::get_function_name "${BASH_REMATCH[1]}"
+        return 0
+    fi
+
+    echo ""
+}
+
 # Consume the opening brace expected after a function declaration
 function _argivo::consume_open_brace() {
     local line="$1"

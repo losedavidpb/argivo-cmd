@@ -153,6 +153,25 @@ function _argivo::validate_script_semantics() {
         # Ignore declarations inside multiline quoted strings
         [[ -n "$previous_quote_state" ]] && continue
 
+        # A commented function declaration consumes its annotations without
+        # registering an invokable function
+        # shellcheck disable=SC2155
+        local commented_function_name="$(_argivo::get_commented_function_name "$line")"
+
+        if [[ -n "$commented_function_name" ]]; then
+            pending_annotations=false
+            hidden=false
+            alias=""
+            option=""
+            exclusions=()
+            requires=()
+            parameters=()
+            optparams=()
+            seen_optparam=false
+            annotations=()
+            continue
+        fi
+
         # shellcheck disable=SC2155
         local function_name="$(_argivo::get_function_name "$line")"
 
