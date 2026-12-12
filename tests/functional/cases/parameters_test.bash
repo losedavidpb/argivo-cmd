@@ -58,15 +58,18 @@ function test_parameter_arity_errors() { # @test
 
     assert_failure 1
 
-    expected="error: missing arguments for command: required"
-    assert_output --partial "$expected"
+    expected=$'error: missing arguments for command: required\n'
+    expected+=$'usage: parameters.avo required <value>\n'
+    assert_output ""
+    assert_stderr "$expected"
 
     run_argivo valid/commands/commands.avo one two
 
     assert_failure 1
 
     expected="error: unexpected argument: two"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Accept representative values for every built-in type
@@ -121,7 +124,8 @@ function test_builtin_types_reject_values() { # @test
         assert_failure 1
 
         expected="must be a valid"
-        assert_output --partial "$expected"
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }
 
@@ -136,7 +140,8 @@ function test_parameter_token_boundaries() { # @test
         assert_failure 1
 
         expected="missing arguments"
-        assert_output --partial "$expected"
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 
     run_argivo valid/parameters/parameter-token-boundaries.avo token --literal
@@ -144,7 +149,8 @@ function test_parameter_token_boundaries() { # @test
     assert_failure 1
 
     expected="missing arguments"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Accept a negative number as a typed parameter value
@@ -170,7 +176,8 @@ function test_negative_typed_parameter_value() { # @test
     assert_failure 1
 
     expected="missing arguments"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     run_argivo valid/parameters/parameter-token-boundaries.avo negative_with_tail -3 tail
 

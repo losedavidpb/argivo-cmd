@@ -1,0 +1,21 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :
+}
+
+function prepare() {
+    :
+}
+
+# @req prepare
+function configure() {
+    :
+}
+
+# @req configure
+# @alias d
+function deploy() {
+    :
+}

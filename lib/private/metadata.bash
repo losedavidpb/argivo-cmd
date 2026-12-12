@@ -13,7 +13,7 @@ _ARGIVO_CONF="/usr/local/lib/argivo/argivo.conf"
 
 # The configuration file must exist and be readable
 if [[ ! -f "$_ARGIVO_CONF" || ! -r "$_ARGIVO_CONF" ]]; then
-    echo "error: argivo config file not found or not readable"
+    echo "error: argivo config file not found or not readable" >&2
     return 1
 fi
 
@@ -105,7 +105,7 @@ function _argivo::load_metadata() {
 
     # Ensure no multiline value was left unterminated
     if $multiline; then
-        echo "error: unterminated multiline value in argivo.conf"
+        echo "error: unterminated multiline value in argivo.conf" >&2
         return 1
     fi
 
@@ -135,8 +135,8 @@ function _argivo::help() {
 
     # Show available commands for argivo
     echo "Available commands:"
-    printf "  %-12s %s\n" "-v, --version" "Show version information"
-    printf "  %-12s %s\n" "-a, --about"   "Show about information"
-    printf "  %-12s %s\n" "-h, --help"    "Show help information"
-    printf "  %-12s %s\n" "-c, --check"   "Validate command syntax"
+	printf "  %-26s %s\n" "-v, --version"           "Show version information"
+    printf "  %-26s %s\n" "-a, --about"             "Show about information"
+    printf "  %-26s %s\n" "-h, --help"              "Show help information"
+    printf "  %-26s %s\n" "-c, --check[=first|all]" "Validate script syntax (default: first)"
 }

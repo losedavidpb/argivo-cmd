@@ -25,21 +25,24 @@ function test_command_exclusion_conflicts() { # @test
     assert_failure 1
 
     expected="exclusion group conflict: colour"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     run_argivo valid/exclusions/exclusions.avo blue orange
 
     assert_failure 1
 
     expected="exclusion group conflict: warm"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     run_argivo valid/exclusions/exclusions.avo red red
 
     assert_failure 1
 
     expected="exclusion group conflict: colour"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Scope option exclusion groups to one parent occurrence
@@ -58,7 +61,8 @@ function test_option_exclusion_scoping() { # @test
     assert_failure 1
 
     expected="option exclusion group conflict"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Keep same-named option groups independent across parents and namespaces
@@ -74,7 +78,8 @@ function test_unrelated_exclusion_namespaces() { # @test
     assert_failure 1
 
     expected="exclusion group conflict"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Resolve declarative exclusion groups per command occurrence
@@ -125,7 +130,7 @@ function test_optparam_exclusion_conflicts() { # @test
         assert_failure 1
 
         expected="error: option exclusion group conflict"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }

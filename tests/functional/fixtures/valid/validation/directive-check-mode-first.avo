@@ -1,0 +1,7 @@
+#!/usr/bin/env argivo
+
+# @argivo check=true mode=first
+
+function main() {
+    :
+}

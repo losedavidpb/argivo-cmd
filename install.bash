@@ -18,10 +18,10 @@ _argivo_lib_dir="/usr/local/lib/argivo"
 _argivo_target="$_argivo_bin_dir/argivo"
 
 # Check that the Argivo executable exists
-[[ -f "$_argivo_source" ]] || {
-    echo "error: argivo executable not found: $_argivo_source"
+if [[ ! -f "$_argivo_source" ]]; then
+    echo "error: argivo executable not found: $_argivo_source" >&2
     exit 1
-}
+fi
 
 # Run an installation command with sudo when required
 function _argivo::install_command() {

@@ -70,14 +70,16 @@ function test_explicit_requirement_order() { # @test
     run_argivo valid/dependencies/dependencies.avo needs_mandatory
 
     assert_failure 1
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     expected="requires 'base' to appear before it"
 
     run_argivo valid/dependencies/dependencies.avo top base
 
     assert_failure 1
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Reject invalid internal requirements and dependency cycles
@@ -99,7 +101,8 @@ function test_invalid_dependency_declarations() { # @test
         check_argivo "invalid/dependencies/$fixture_name.avo"
 
         assert_failure 1
-        assert_output --partial "$expected"
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }
 

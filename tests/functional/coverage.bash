@@ -7,16 +7,21 @@ set -Eeuo pipefail
 # Framework paths
 # -----------------------
 
-# Absolute path to the tests directory
+# Absolute path to the functional-test directory
 # shellcheck disable=SC2155
 readonly ARGIVO_TEST_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
-# Absolute path to the repository root
-# shellcheck disable=SC2155
-readonly REPOSITORY_ROOT="$(dirname -- "$ARGIVO_TEST_ROOT")"
+# Resolve the shared report directory configured by the maintainer
+if [[ -z "${ARGIVO_REPORTS_ROOT:-}" ]]; then
+    echo "error: ARGIVO_REPORTS_ROOT is not defined" >&2
+    exit 1
+fi
+
+readonly ARGIVO_REPORTS_ROOT
 
 # Absolute path to the coverage report directory
-export ARGIVO_COVERAGE_ROOT="${ARGIVO_COVERAGE_ROOT:-$REPOSITORY_ROOT/coverage}"
+export ARGIVO_COVERAGE_ROOT="${ARGIVO_REPORTS_ROOT%/}/coverage"
+readonly ARGIVO_COVERAGE_ROOT
 
 # Check that Bashcov is installed
 if ! command -v bashcov >/dev/null 2>&1; then

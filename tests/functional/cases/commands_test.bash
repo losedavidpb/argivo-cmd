@@ -73,7 +73,8 @@ function test_rejects_non_public_commands() { # @test
         assert_failure 1
 
         expected="error:"
-        assert_output --partial "$expected"
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 
     for name in unknown argivo::trim; do
@@ -82,7 +83,8 @@ function test_rejects_non_public_commands() { # @test
         assert_failure 1
 
         expected="error:"
-        assert_output --partial "$expected"
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 
     run_argivo valid/execution_plan/execution-plan-atomicity.avo flag
@@ -90,5 +92,6 @@ function test_rejects_non_public_commands() { # @test
     assert_failure 1
 
     expected="error:"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }

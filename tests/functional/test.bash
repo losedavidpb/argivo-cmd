@@ -24,7 +24,7 @@ function fixture() {
     case "$resolved" in
         "$TEST_FIXTURE_ROOT"/*) ;;
         *)
-            echo "error: fixture path escapes tests/fixtures: $1" >&2
+            echo "error: fixture path escapes tests/functional/fixtures: $1" >&2
             exit 2
         ;;
     esac
@@ -178,13 +178,13 @@ function _argivo_test::main() {
     # Framework paths
     # -----------------------
 
-    # Absolute path to the tests directory
+    # Absolute path to the functional-test directory
     # shellcheck disable=SC2155
     readonly ARGIVO_TEST_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
     # Absolute path to the repository root
     # shellcheck disable=SC2155
-    readonly TEST_REPOSITORY_ROOT="$(dirname -- "$ARGIVO_TEST_ROOT")"
+    readonly TEST_REPOSITORY_ROOT="$(dirname -- "$(dirname -- "$ARGIVO_TEST_ROOT")")"
 
     # Absolute path to the fixture directory
     readonly TEST_FIXTURE_ROOT="$ARGIVO_TEST_ROOT/fixtures"

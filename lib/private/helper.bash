@@ -160,19 +160,19 @@ function _argivo::help_cmd() {
 
     # Check that the command exists
     if [[ -z "${_ARGIVO_COMMANDS[$command]:-}" ]]; then
-        echo "error: unknown command: $command"
+        echo "error: unknown command: $command" >&2
         return 1
     fi
 
     # Hidden commands cannot be executed directly
     if [[ "${_ARGIVO_HIDDEN[$command]:-false}" == "true" ]]; then
-        echo "error: unknown command: $command"
+        echo "error: unknown command: $command" >&2
         return 1
     fi
 
     # Private commands cannot be executed directly
     if [[ "$command" == _* || "$command" == argivo::* ]]; then
-        echo "error: unknown command: $command"
+        echo "error: unknown command: $command" >&2
         return 1
     fi
 
@@ -207,7 +207,7 @@ function _argivo::help_option() {
     # Check that the command is public or a defined main function
     if [[ "$command" != "main" || -z "${_ARGIVO_COMMANDS[main]:-}" ]]; then
         if ! _argivo::is_public_command "$command"; then
-            echo "error: unknown command: $command"
+            echo "error: unknown command: $command" >&2
             return 1
         fi
     fi
@@ -239,14 +239,14 @@ function _argivo::help_option() {
 
     # Validate that the option exists
     if [[ -z "$option" ]]; then
-        echo "error: unknown option for command '$command': $option_cli_name"
+        echo "error: unknown option for command '$command': $option_cli_name" >&2
         return 1
     fi
 
     # Validate that the handler or declarative option belongs to the command
     if [[ "${_ARGIVO_OPTIONS[$option]:-}" != "$command" ]] &&
        ! _argivo::is_command_optparam "$command" "$option"; then
-        echo "error: unknown option for command '$command': $option_cli_name"
+        echo "error: unknown option for command '$command': $option_cli_name" >&2
         return 1
     fi
 
@@ -350,7 +350,8 @@ function _argivo::print_help() {
             else
                 printf "  %s %s %s\n" \
                     "$script_name" \
-                    "$(_argivo::usage "$command" | sed 's/ \[[^]]*\]//g')" \
+                    "$(_argivo::usage "$command" |
+                        sed -e 's/ \[[^]]*\]//g' -e 's/ <[^>]*>//g')" \
                     "$example"
             fi
         done <<< "${_ARGIVO_EXAMPLES[$command]}"
@@ -490,7 +491,7 @@ function _argivo::usage() {
 
     # Add parameters to the usage string if they exist
     for param in ${_ARGIVO_PARAMS[$command]:-}; do
-        usage+=" [$param]"
+        usage+=" $(_argivo::parameter_usage "$command" "$param")"
     done
 
     # Functions may have options that can be viewed with the --help option
@@ -547,10 +548,26 @@ function _argivo::option_usage() {
 
     # Add parameters to the usage string if they exist
     for param in ${_ARGIVO_PARAMS[$option]:-}; do
-        usage+=" [$param]"
+        usage+=" $(_argivo::parameter_usage "$option" "$param")"
     done
 
     printf '%s\n' "$usage"
+}
+
+# Format a function parameter according to whether callers must provide it
+function _argivo::parameter_usage() {
+    local function_name="$1"
+    local param="$2"
+    local key="$function_name:$param"
+
+	# Default and optional parameters printed with []
+    if [[ "${_ARGIVO_PARAM_DEFAULT_SET[$key]:-false}" == "true" || "${_ARGIVO_PARAM_OPTIONAL[$key]:-false}" == "true" ]]; then
+        printf '[%s]\n' "$param"
+
+	# Required parameters printed with <>
+    else
+        printf '<%s>\n' "$param"
+    fi
 }
 
 # List executable and declarative options together by public CLI name

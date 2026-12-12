@@ -47,6 +47,9 @@ declare -A _ARGIVO_OPTPARAM_DEFAULT_SET
 declare -A _ARGIVO_OPTPARAM_DESCRIPTIONS
 declare -A _ARGIVO_OPTPARAM_EXCLUSIONS
 
+# Source lines for declarations used by validation diagnostics
+declare -A _ARGIVO_SOURCE_LINES
+
 # Parse the script and populate the internal metadata
 # shellcheck disable=SC2034
 function _argivo::parse_script() {
@@ -66,6 +69,10 @@ function _argivo::parse_script() {
     local curr_alias=""
     local curr_hidden=false
     local curr_option=""
+    local curr_descr_line=""
+    local curr_alias_line=""
+    local curr_hidden_line=""
+    local curr_option_line=""
 
     # Current parameter being parsed
     local param_descr=""
@@ -89,16 +96,23 @@ function _argivo::parse_script() {
     local -A curr_param_defaults=()
     local -A curr_param_default_set=()
     local -A curr_param_optional=()
+    local -A curr_param_lines=()
     local -A curr_optparam_descr=()
     local -A curr_optparam_types=()
     local -A curr_optparam_defaults=()
     local -A curr_optparam_default_set=()
     local -A curr_optparam_exclusions=()
+    local -A curr_optparam_lines=()
+    local -A curr_exclusion_lines=()
+    local -A curr_requirement_lines=()
 
     local line
+    local line_number=0
 
     # shellcheck disable=SC2154
     while IFS= read -r line; do
+        line_number=$((line_number + 1))
+
         # Empty or blank lines should not be considered
         [[ "$line" =~ $_ARGIVO_REGEX_EMPTY ]] && continue
 
@@ -112,8 +126,7 @@ function _argivo::parse_script() {
         previous_quote_state="$quote_state"
 
         # Update brace depth and detect when the current function body ends
-        _argivo::update_function_section "$line" \
-            is_function_section brace_depth quote_state
+        _argivo::update_function_section "$line" is_function_section brace_depth quote_state
 
         # Ignore declarations inside multiline quoted strings
         [[ -n "$previous_quote_state" ]] && continue
@@ -123,11 +136,17 @@ function _argivo::parse_script() {
         # shellcheck disable=SC2155
         local commented_function_name="$(_argivo::get_commented_function_name "$line")"
 
+		# Since the function is commented, annotations must be reset so future
+		# detected commands or options do not use them
         if [[ -n "$commented_function_name" ]]; then
             curr_descr=""
             curr_alias=""
             curr_hidden=false
             curr_option=""
+            curr_descr_line=""
+            curr_alias_line=""
+            curr_hidden_line=""
+            curr_option_line=""
             curr_params=()
             curr_optparams=()
             curr_examples=()
@@ -138,22 +157,51 @@ function _argivo::parse_script() {
             curr_param_defaults=()
             curr_param_default_set=()
             curr_param_optional=()
+            curr_param_lines=()
             curr_optparam_descr=()
             curr_optparam_types=()
             curr_optparam_defaults=()
             curr_optparam_default_set=()
             curr_optparam_exclusions=()
+            curr_optparam_lines=()
+            curr_exclusion_lines=()
+            curr_requirement_lines=()
             continue
         fi
 
         # Check for directives in the form of:
-        # @argivo key=value
+        # @argivo key=value [attribute=value]
         if [[ "$line" =~ $_ARGIVO_REGEX_DIRECTIVE ]]; then
             if [[ "$is_directive_section" == true ]]; then
-                local directive_key="${BASH_REMATCH[1]}"
-                local directive_value="${BASH_REMATCH[2]}"
+                local directive_text="${BASH_REMATCH[1]}"
+                local -a directive_parts=()
+                local directive_part
+                local directive_key
+                local directive_value
+                local directive_valid=true
 
-                _ARGIVO_DIRECTIVES["$directive_key"]="$directive_value"
+                read -r -a directive_parts <<< "$directive_text"
+
+                # Runtime configuration only consumes completely tokenised directives
+                for directive_part in "${directive_parts[@]}"; do
+                    if [[ ! "$directive_part" =~ $_ARGIVO_REGEX_DIRECTIVE_VALUE ]]; then
+                        directive_valid=false
+                        break
+                    fi
+                done
+
+                if $directive_valid; then
+                    directive_key="${directive_parts[0]%%=*}"
+                    directive_value="${directive_parts[0]#*=}"
+                    _ARGIVO_DIRECTIVES["$directive_key"]="$directive_value"
+                    _ARGIVO_SOURCE_LINES["directive:$directive_key"]="$line_number"
+
+                    # Mode is meaningful only as an attribute of check
+                    if [[ "$directive_key" == "check" && "${directive_parts[1]:-}" == mode=* ]]; then
+                        _ARGIVO_DIRECTIVES["mode"]="${directive_parts[1]#*=}"
+                        _ARGIVO_SOURCE_LINES["directive:mode"]="$line_number"
+                    fi
+                fi
             fi
 
             continue
@@ -167,6 +215,7 @@ function _argivo::parse_script() {
             # Annotations must only be used before the function declaration
             if [[ "$is_function_section" == false ]]; then
                 curr_hidden=true
+                curr_hidden_line="$line_number"
             fi
 
             continue
@@ -180,6 +229,7 @@ function _argivo::parse_script() {
             # Annotations must only be used before the function declaration
             if [[ "$is_function_section" == false ]]; then
                 curr_option="${BASH_REMATCH[1]}"
+                curr_option_line="$line_number"
             fi
 
             continue
@@ -193,6 +243,7 @@ function _argivo::parse_script() {
             # Annotations must only be used before the function declaration
             if [[ "$is_function_section" == false ]]; then
                 curr_descr="${BASH_REMATCH[1]}"
+                curr_descr_line="$line_number"
             fi
 
             continue
@@ -257,6 +308,7 @@ function _argivo::parse_script() {
                 curr_param_defaults["$param_name"]="$param_default"
                 curr_param_default_set["$param_name"]="$param_default_set"
                 curr_param_optional["$param_name"]="$param_optional"
+                curr_param_lines["$param_name"]="$line_number"
             fi
 
             continue
@@ -321,6 +373,7 @@ function _argivo::parse_script() {
                 curr_optparam_defaults["$param_name"]="$param_default"
                 curr_optparam_default_set["$param_name"]="$param_default_set"
                 curr_optparam_exclusions["$param_name"]="$param_exclusion"
+                curr_optparam_lines["$param_name"]="$line_number"
             fi
 
             continue
@@ -347,6 +400,7 @@ function _argivo::parse_script() {
             # Annotations must only be used before the function declaration
             if [[ "$is_function_section" == false ]]; then
                 curr_alias="${BASH_REMATCH[1]}"
+                curr_alias_line="$line_number"
             fi
 
             continue
@@ -361,6 +415,12 @@ function _argivo::parse_script() {
             if [[ "$is_function_section" == false ]]; then
                 read -r -a exclusions <<< "${BASH_REMATCH[1]}"
                 curr_exclusions+=("${exclusions[@]}")
+
+                local exclusion
+
+                for exclusion in "${exclusions[@]}"; do
+                    curr_exclusion_lines["$exclusion"]="$line_number"
+                done
             fi
 
             continue
@@ -375,6 +435,12 @@ function _argivo::parse_script() {
             if [[ "$is_function_section" == false ]]; then
                 read -r -a requires <<< "${BASH_REMATCH[1]}"
                 curr_requires+=("${requires[@]}")
+
+                local required
+
+                for required in "${requires[@]}"; do
+                    curr_requirement_lines["$required"]="$line_number"
+                done
             fi
 
             continue
@@ -393,27 +459,46 @@ function _argivo::parse_script() {
 
             # Store the function name for future checks
             _ARGIVO_FUNCTIONS["$function_name"]=1
+            _ARGIVO_SOURCE_LINES["function:$function_name"]="$line_number"
 
+			# Store the command or option name for future checks
             if [[ -n "$curr_option" ]]; then
                 _ARGIVO_OPTIONS["$function_name"]="$curr_option"
+                _ARGIVO_SOURCE_LINES["annotation:$function_name:option"]="$curr_option_line"
             else
                 _ARGIVO_COMMANDS["$function_name"]=1
             fi
 
             # Hidden functions
             _ARGIVO_HIDDEN["$function_name"]="$curr_hidden"
+
+            if [[ "$curr_hidden" == "true" ]]; then
+                _ARGIVO_SOURCE_LINES["annotation:$function_name:hidden"]="$curr_hidden_line"
+            fi
+
             curr_hidden=false
             curr_option=""
+            curr_hidden_line=""
+            curr_option_line=""
 
             # Script description
             if [[ "$function_name" == "main" ]]; then
                 _ARGIVO_SCRIPT_DESCRIPTION="$curr_descr"
+
+                if [[ -n "$curr_descr_line" ]]; then
+                    _ARGIVO_SOURCE_LINES["annotation:$function_name:desc"]="$curr_descr_line"
+                fi
+
                 curr_descr=""
+                curr_descr_line=""
 
             # Function description
             elif [[ -n "$curr_descr" ]]; then
                 _ARGIVO_DESCRIPTIONS["$function_name"]="$curr_descr"
+                _ARGIVO_SOURCE_LINES["annotation:$function_name:desc"]="$curr_descr_line"
+
                 curr_descr=""
+                curr_descr_line=""
             fi
 
             # Function parameters
@@ -429,6 +514,7 @@ function _argivo::parse_script() {
                     _ARGIVO_PARAM_DEFAULTS["$function_name:$param"]="${curr_param_defaults[$param]}"
                     _ARGIVO_PARAM_DEFAULT_SET["$function_name:$param"]="${curr_param_default_set[$param]}"
                     _ARGIVO_PARAM_OPTIONAL["$function_name:$param"]="${curr_param_optional[$param]}"
+                    _ARGIVO_SOURCE_LINES["parameter:$function_name:$param"]="${curr_param_lines[$param]}"
                 done
             fi
 
@@ -445,13 +531,16 @@ function _argivo::parse_script() {
                     _ARGIVO_OPTPARAM_DEFAULTS["$function_name:$optparam"]="${curr_optparam_defaults[$optparam]}"
                     _ARGIVO_OPTPARAM_DEFAULT_SET["$function_name:$optparam"]="${curr_optparam_default_set[$optparam]}"
                     _ARGIVO_OPTPARAM_EXCLUSIONS["$function_name:$optparam"]="${curr_optparam_exclusions[$optparam]}"
+                    _ARGIVO_SOURCE_LINES["optparam:$function_name:$optparam"]="${curr_optparam_lines[$optparam]}"
                 done
             fi
 
             # Function alias
             if [[ -n "${curr_alias:-}" ]]; then
                 _ARGIVO_ALIASES["$curr_alias"]="$function_name"
+                _ARGIVO_SOURCE_LINES["annotation:$function_name:alias"]="$curr_alias_line"
                 curr_alias=""
+                curr_alias_line=""
             fi
 
             # Function examples
@@ -462,11 +551,23 @@ function _argivo::parse_script() {
             # Function exclusions
             if ((${#curr_exclusions[@]} > 0)); then
                 _ARGIVO_EXCLUSIONS["$function_name"]="${curr_exclusions[*]}"
+
+                local exclusion
+
+                for exclusion in "${curr_exclusions[@]}"; do
+                    _ARGIVO_SOURCE_LINES["exclusion:$function_name:$exclusion"]="${curr_exclusion_lines[$exclusion]}"
+                done
             fi
 
             # Function requires
             if ((${#curr_requires[@]} > 0)); then
                 _ARGIVO_REQUIRES["$function_name"]="${curr_requires[*]}"
+
+                local required
+
+                for required in "${curr_requires[@]}"; do
+                    _ARGIVO_SOURCE_LINES["requirement:$function_name:$required"]="${curr_requirement_lines[$required]}"
+                done
             fi
 
             # Clean function annotations
@@ -482,11 +583,15 @@ function _argivo::parse_script() {
             curr_param_defaults=()
             curr_param_default_set=()
             curr_param_optional=()
+            curr_param_lines=()
             curr_optparam_descr=()
             curr_optparam_types=()
             curr_optparam_defaults=()
             curr_optparam_default_set=()
             curr_optparam_exclusions=()
+            curr_optparam_lines=()
+            curr_exclusion_lines=()
+            curr_requirement_lines=()
         fi
     done < "$_script"
 

@@ -70,10 +70,23 @@ case "$1" in
         exit 0
     ;;
 
-    --check|-c)
+    --check|-c|--check=*)
+        _check_mode="first"
+
+		# Check checker modes if any
+        if [[ "$1" == --check=* ]]; then
+            _check_mode="${1#--check=}"
+
+			# The checker has only two available options: first and all
+            if [[ "$_check_mode" != "first" && "$_check_mode" != "all" ]]; then
+                echo "error: unsupported checking mode: $_check_mode" >&2
+                exit 1
+            fi
+        fi
+
         # Check that there are enough parameters
         if (($# < 2 )); then
-            echo "error: the script to be checked is not defined"
+            echo "error: the script to be checked is not defined" >&2
             exit 1
         fi
 
@@ -85,13 +98,13 @@ case "$1" in
 
         # Check that the script exists
         if [[ ! -f "$_script" ]]; then
-            echo "error: script not found: $_script"
+            echo "error: script not found: $_script" >&2
             exit 1
         fi
 
         # There should not be any additional arguments after the script
         if (($# > 0)); then
-            echo "error: unexpected argument: $1"
+            echo "error: unexpected argument: $1" >&2
             exit 1
         fi
 
@@ -117,7 +130,7 @@ case "$1" in
         source "$_argivo_private_lib/checker.bash"
 
         # Check that the script is a valid argivo script
-        _argivo::check "$_script" --verbose || exit 1
+        _argivo::check "$_script" "--mode=$_check_mode" --verbose || exit 1
         exit 0
     ;;
 esac
@@ -128,7 +141,7 @@ shift
 
 # The script must exist and be readable
 if [[ ! -f "$_script" || ! -r "$_script" ]]; then
-    echo "error: script not found or is not readable"
+    echo "error: script not found or is not readable" >&2
     exit 1
 fi
 
@@ -155,7 +168,10 @@ source "$_argivo_private_lib/checker.bash"
 
 # Run the checker unless the @argivo check directive is explicitly set to "false"
 if [[ "${_ARGIVO_DIRECTIVES["check"]:-true}" != "false" ]]; then
-    _argivo::check "$_script" || exit 1
+    _check_mode="${_ARGIVO_DIRECTIVES["mode"]:-first}"
+	[[ $_check_mode == "all" ]] || _check_mode="first"
+
+    _argivo::check "$_script" "--mode=$_check_mode" || exit 1
 fi
 
 # Load the script the user wants to run
@@ -177,7 +193,7 @@ if (($# == 0)); then
     if declare -F main >/dev/null; then
         set -- main
     else
-        echo "error: no command provided"
+        echo "error: no command provided" >&2
         exit 1
     fi
 
@@ -207,11 +223,11 @@ while (($# > 0)); do
     # Options require a preceding command
     if [[ "$1" == -* ]]; then
         if [[ "$1" == "-" || "$1" == "--" ]]; then
-            echo "error: option name is missing"
+            echo "error: option name is missing" >&2
         else
             _option_name="${1#--}"
             _option_name="${_option_name#-}"
-            echo "error: option requires a command: $_option_name"
+            echo "error: option requires a command: $_option_name" >&2
         fi
 
         exit 1
@@ -224,25 +240,25 @@ while (($# > 0)); do
         # Unrecognised bare arguments belong to main when it exists
         _cmd="main"
     else
-        echo "error: unknown command: $1"
+        echo "error: unknown command: $1" >&2
         exit 1
     fi
 
     # Check that the command exists
     if ! declare -F "$_cmd" >/dev/null; then
-        echo "error: unknown command: $_cmd"
+        echo "error: unknown command: $_cmd" >&2
         exit 1
     fi
 
     # Hidden commands cannot be executed directly
     if [[ "${_ARGIVO_HIDDEN[$_cmd]:-false}" == "true" ]]; then
-        echo "error: unknown command: $_cmd"
+        echo "error: unknown command: $_cmd" >&2
         exit 1
     fi
 
     # Private commands cannot be executed directly
     if [[ "$_cmd" == _* || "$_cmd" == argivo::* ]]; then
-        echo "error: unknown command: $_cmd"
+        echo "error: unknown command: $_cmd" >&2
         exit 1
     fi
 
@@ -322,7 +338,7 @@ while (($# > 0)); do
         fi
 
         if (($# > 0)) && [[ "$1" == "--" ]]; then
-            echo "error: option name is missing"
+            echo "error: option name is missing" >&2
             exit 1
         fi
 
@@ -360,8 +376,8 @@ while (($# > 0)); do
             # shellcheck source=/dev/null
             source "$_argivo_private_lib/helper.bash"
 
-            echo "error: missing arguments for command: $_cmd"
-            echo "usage: $(basename "$_script") $(_argivo::usage "$_cmd")"
+            echo "error: missing arguments for command: $_cmd" >&2
+            echo "usage: $(basename "$_script") $(_argivo::usage "$_cmd")" >&2
             exit 1
         fi
 
@@ -388,7 +404,7 @@ while (($# > 0)); do
         [[ -z "$_value" ]] && continue
 
         if ! "argivo::is_${_type}" "$_value"; then
-            echo "error: parameter '$_param' must be a valid $_type"
+            echo "error: parameter '$_param' must be a valid $_type" >&2
             exit 1
         fi
     done
@@ -430,7 +446,7 @@ while (($# > 0)); do
 
         # Check for missing option names
         if [[ "$_raw_option" == "--" || "$_raw_option" == "-" ]]; then
-            echo "error: option name is missing"
+            echo "error: option name is missing" >&2
             exit 1
         fi
 
@@ -440,7 +456,7 @@ while (($# > 0)); do
 
 			# Check that the option is a valid identifier
             if [[ ! "$_option_cli_name" =~ $_ARGIVO_REGEX_LONG_OPTION_NAME ]]; then
-                echo "error: invalid option syntax: $_raw_option"
+                echo "error: invalid option syntax: $_raw_option" >&2
                 exit 1
             fi
 
@@ -452,7 +468,7 @@ while (($# > 0)); do
 
             # Check that the alias is a valid identifier
             if [[ ! "$_option_cli_name" =~ $_ARGIVO_REGEX_IDENTIFIER ]]; then
-                echo "error: invalid option alias syntax: $_raw_option"
+                echo "error: invalid option alias syntax: $_raw_option" >&2
                 exit 1
             fi
 
@@ -488,14 +504,14 @@ while (($# > 0)); do
 
         # Option is not valid for current command
         if ! $_option_is_valid; then
-            echo "error: unknown option for command '$_cmd': $_option_cli_name"
+            echo "error: unknown option for command '$_cmd': $_option_cli_name" >&2
             exit 1
         fi
 
         # Validate that the option has not already been
         # provided for the current command occurrence
         if [[ -n "${_current_option_names[$_option_name]:-}" ]]; then
-            echo "error: duplicate option for command '$_cmd': $_option_cli_name"
+            echo "error: duplicate option for command '$_cmd': $_option_cli_name" >&2
             exit 1
         fi
 
@@ -518,7 +534,7 @@ while (($# > 0)); do
 
                 # Reject non-boundary tokens as invalid explicit boolean values
                 elif (($# > 0)) && [[ "$1" != -* ]] && ! _argivo::resolve_command_name "$1" >/dev/null; then
-                    echo "error: parameter '$_option_name' must be a valid boolean"
+                    echo "error: parameter '$_option_name' must be a valid boolean" >&2
                     exit 1
                 fi
             else
@@ -547,7 +563,7 @@ while (($# > 0)); do
 
                 # Supplied and defaulted values share the declared type contract
                 if [[ -n "$_type" ]] && ! "argivo::is_${_type}" "$_value"; then
-                    echo "error: parameter '$_option_name' must be a valid $_type"
+                    echo "error: parameter '$_option_name' must be a valid $_type" >&2
                     exit 1
                 fi
             fi
@@ -559,7 +575,7 @@ while (($# > 0)); do
             # within the current command occurrence
             for _group in ${_ARGIVO_OPTPARAM_EXCLUSIONS["$_cmd:$_option_name"]:-}; do
                 if [[ -n "${_current_option_exclusions[$_group]:-}" ]]; then
-                    echo "error: option exclusion group conflict for command '$_cmd': $_group"
+                    echo "error: option exclusion group conflict for command '$_cmd': $_group" >&2
                     exit 1
                 fi
 
@@ -597,7 +613,7 @@ while (($# > 0)); do
             fi
 
             if (($# > 0)) && [[ "$1" == "--" ]]; then
-                echo "error: option name is missing"
+                echo "error: option name is missing" >&2
                 exit 1
             fi
 
@@ -631,7 +647,7 @@ while (($# > 0)); do
                     continue
                 fi
 
-                echo "error: missing arguments for option: $_option_cli_name"
+                echo "error: missing arguments for option: $_option_cli_name" >&2
                 exit 1
             fi
 
@@ -649,7 +665,7 @@ while (($# > 0)); do
             [[ -z "$_type" || -z "$_value" ]] && continue
 
             if ! "argivo::is_${_type}" "$_value"; then
-                echo "error: parameter '$_param' must be a valid $_type"
+                echo "error: parameter '$_param' must be a valid $_type" >&2
                 exit 1
             fi
         done
@@ -658,7 +674,7 @@ while (($# > 0)); do
         # of the current command occurrence
         for _group in ${_ARGIVO_EXCLUSIONS[$_option_name]:-}; do
             if [[ -n "${_current_option_exclusions[$_group]:-}" ]]; then
-                echo "error: option exclusion group conflict for command '$_cmd': $_group"
+                echo "error: option exclusion group conflict for command '$_cmd': $_group" >&2
                 exit 1
             fi
 
@@ -696,7 +712,7 @@ while (($# > 0)); do
     # any unexpected arguments
     if [[ "$_cmd" == "main" ]]; then
         if (($# > 0)); then
-            echo "error: unexpected argument: $1"
+            echo "error: unexpected argument: $1" >&2
             exit 1
         fi
 
@@ -737,7 +753,7 @@ for ((i = 0; i < ${#_planned_commands[@]}; i++)); do
                     break
                 fi
 
-                echo "error: command '$_cmd' requires '$_required' to appear before it"
+                echo "error: command '$_cmd' requires '$_required' to appear before it" >&2
                 exit 1
             fi
 
@@ -781,11 +797,11 @@ for ((i = 0; i < ${#_planned_commands[@]}; i++)); do
                 _missing_params_text="${_missing_params_text%, }"
 
                 if [[ "${_ARGIVO_HIDDEN[$_required]:-false}" == "true" ]]; then
-                    echo "error: hidden command '$_required' required by '$_cmd' has mandatory parameters: $_missing_params_text"
+                    echo "error: hidden command '$_required' required by '$_cmd' has mandatory parameters: $_missing_params_text" >&2
                 elif [[ "$_required" == _* || "$_required" == argivo::* ]]; then
-                    echo "error: private command '$_required' required by '$_cmd' has mandatory parameters: $_missing_params_text"
+                    echo "error: private command '$_required' required by '$_cmd' has mandatory parameters: $_missing_params_text" >&2
                 else
-                    echo "error: command '$_cmd' requires '$_required' to be provided explicitly with parameters: $_missing_params_text"
+                    echo "error: command '$_cmd' requires '$_required' to be provided explicitly with parameters: $_missing_params_text" >&2
                 fi
 
                 exit 1
@@ -816,7 +832,7 @@ done
 for _cmd in "${_planned_commands[@]}"; do
     for _group in ${_ARGIVO_EXCLUSIONS[$_cmd]:-}; do
         if [[ -n "${_executed_exclusions[$_group]:-}" ]]; then
-            echo "error: exclusion group conflict: $_group"
+            echo "error: exclusion group conflict: $_group" >&2
             exit 1
         fi
 

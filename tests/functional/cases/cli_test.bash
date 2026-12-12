@@ -23,10 +23,10 @@ readonly CLI_ABOUT
 # Build the expected help output
 readonly CLI_HELP="$CLI_ABOUT"$'
 Available commands:
-  -v, --version Show version information
-  -a, --about  Show about information
-  -h, --help   Show help information
-  -c, --check  Validate command syntax
+  -v, --version              Show version information
+  -a, --about                Show about information
+  -h, --help                 Show help information
+  -c, --check[=first|all]    Validate script syntax (default: first)
 '
 
 # Show exact framework help for no arguments and both help forms
@@ -88,15 +88,60 @@ function test_check_forms() { # @test
     local form path
     path="$(fixture valid/validation/minimal.avo)"
 
-    for form in --check -c; do
+    for form in --check --check=first -c; do
         run --separate-stderr --keep-empty-lines "$ARGIVO_TEST_BIN" "$form" "$path"
 
         assert_success
 
         expected="No issues found"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
+}
+
+# Select the checker diagnostic mode explicitly
+function test_check_modes() { # @test
+    local expected
+    local path
+    path="$(fixture invalid/validation/multiple-checker-errors.avo)"
+
+    IFS= run --separate-stderr --keep-empty-lines \
+        "$ARGIVO_TEST_BIN" --check=first "$path"
+
+    assert_failure 1
+
+    expected=$'Checking multiple-checker-errors.avo...\n'
+    expected+="error: multiple-checker-errors.avo:5: unsupported annotation or directive: unknown"
+    expected+=$'\n'
+    assert_output ""
+    assert_stderr "$expected"
+
+    IFS= run --separate-stderr --keep-empty-lines \
+        "$ARGIVO_TEST_BIN" --check=all "$path"
+
+    assert_failure 1
+
+    expected="unsupported annotation or directive: unknown"
+    assert_output ""
+    assert_stderr --partial "$expected"
+
+    expected="@hidden annotation should not have a value"
+    assert_stderr --partial "$expected"
+}
+
+# Reject unsupported explicit checker modes
+function test_check_rejects_unsupported_mode() { # @test
+    local expected
+
+	run --separate-stderr \
+        "$ARGIVO_TEST_BIN" --check=invalid \
+        "$(fixture valid/validation/minimal.avo)"
+
+    assert_failure 1
+
+    expected="error: unsupported checking mode: invalid"
+    assert_output ""
+    assert_stderr "$expected"
 }
 
 # Reject a missing check operand
@@ -107,9 +152,9 @@ function test_check_requires_script() { # @test
 
     assert_failure 1
 
-    expected=$'error: the script to be checked is not defined\n'
-    assert_output "$expected"
-    assert_stderr ""
+    expected="error: the script to be checked is not defined"
+    assert_output ""
+    assert_stderr "$expected"
 }
 
 # Reject missing and unreadable scripts
@@ -122,7 +167,8 @@ function test_check_rejects_unavailable_scripts() { # @test
     assert_failure 1
 
     expected="error: script not found:"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     cp "$(fixture valid/validation/minimal.avo)" "$TEST_TMPDIR/unreadable.avo"
 
@@ -136,7 +182,8 @@ function test_check_rejects_unavailable_scripts() { # @test
     assert_failure 1
 
     expected="error: script not found or is not readable"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Reject trailing check arguments after the script operand
@@ -149,6 +196,6 @@ function test_check_rejects_unexpected_arguments() { # @test
     assert_failure 1
 
     expected="error: unexpected argument: extra"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    assert_output ""
+    assert_stderr --partial "$expected"
 }

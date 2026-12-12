@@ -7,10 +7,7 @@ SimpleCov.project_name 'Argivo'
 SimpleCov.root '/usr/local'
 
 # Coverage report directory
-SimpleCov.coverage_dir ENV.fetch(
-  'ARGIVO_COVERAGE_ROOT',
-  File.expand_path('../coverage', __dir__)
-)
+SimpleCov.coverage_dir ENV.fetch('ARGIVO_COVERAGE_ROOT')
 
 # Only include the Argivo interpreter and its libraries
 SimpleCov.add_filter do |file|

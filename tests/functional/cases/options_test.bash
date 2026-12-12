@@ -60,7 +60,8 @@ function test_option_default_and_optional_values() { # @test
     assert_failure 1
 
     expected="parameter 'count' must be a valid natural"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Accept negative values only for typed numeric option parameters
@@ -88,7 +89,8 @@ function test_negative_numeric_option_values() { # @test
     assert_failure 1
 
     expected="missing arguments for option: with-value"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Keep option state scoped to each repeated parent occurrence
@@ -131,8 +133,8 @@ function test_option_failures() { # @test
         assert_failure 1
 
         expected="error:"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 
     run_argivo valid/options/options-multiple-parents.avo first_parent --second-one
@@ -140,7 +142,8 @@ function test_option_failures() { # @test
     assert_failure 1
 
     expected="unknown option"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Resolve declarative option defaults and supplied values positionally
@@ -284,8 +287,8 @@ function test_optparam_invocation_failures() { # @test
         assert_failure 1
 
         expected="error:"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }
 
@@ -298,8 +301,8 @@ function test_main_optparam_resolution() { # @test
     assert_success
 
     expected="No issues found"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     run_argivo valid/options/main-optparams.avo
 
@@ -342,8 +345,8 @@ function test_main_optparam_failures() { # @test
         assert_failure 1
 
         expected="error:"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }
 

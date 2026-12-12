@@ -4,6 +4,16 @@
 
 load ../test.bash
 
+# Compare the generated usage header without coupling the assertion to the
+# remaining detailed help layout
+function _assert_usage_line() {
+    local expected="$1"
+
+    if [[ "${lines[0]:-}" != "$expected" ]]; then
+        fail "expected usage line '$expected', got '${lines[0]:-}'"
+    fi
+}
+
 # Preserve command metadata and option usage parameter order
 function test_parameter_metadata_help_order() { # @test
     local expected
@@ -57,6 +67,30 @@ function test_parameter_metadata_help_order() { # @test
     assert_stderr ""
 }
 
+# Distinguish required, defaulted, and optional parameters in usage headers
+function test_required_and_optional_parameter_usage() { # @test
+    local fixture
+    local invocation
+    local expected
+
+    while IFS='|' read -r fixture invocation expected; do
+        # shellcheck disable=SC2086
+        run_argivo "$fixture" $invocation
+
+        assert_success
+        _assert_usage_line "$expected"
+        assert_stderr ""
+    done <<'USAGE_CASES'
+valid/parameters/parameters.avo|required --help|Usage: parameters.avo required <value>
+valid/parameters/parameters.avo|defaulted --help|Usage: parameters.avo defaulted [value]
+valid/parameters/parameters.avo|optional --help|Usage: parameters.avo optional [value]
+valid/parameters/parameters.avo|mixed --help|Usage: parameters.avo mixed <first> [second] [third]
+valid/options/options.avo|parent --with-value --help|Usage: options.avo parent --with-value <value>
+valid/options/options.avo|parent --default-count --help|Usage: options.avo parent --default-count [count]
+valid/options/options.avo|parent --optional-mode --help|Usage: options.avo parent --optional-mode [mode]
+USAGE_CASES
+}
+
 # Produce identical complete script help for long and short forms
 function test_complete_script_help_forms() { # @test
     local expected
@@ -90,7 +124,7 @@ function test_complete_script_help_forms() { # @test
     expected="Available commands:"
     assert_output --partial "$expected"
 
-    expected="d, deploy [environment] [count] [OPTIONS]"
+    expected="d, deploy <environment> [count] [OPTIONS]"
     assert_output --partial "$expected"
 
     expected="No description"
@@ -209,7 +243,7 @@ function test_documented_command_help() { # @test
     assert_success
     assert_stderr ""
 
-    expected="Usage: help.avo d, deploy [environment] [count] [OPTIONS]"
+    expected="Usage: help.avo d, deploy <environment> [count] [OPTIONS]"
     assert_output --partial "$expected"
 
     expected="Deploy the application."
@@ -227,7 +261,7 @@ function test_documented_command_help() { # @test
     expected="Options:"
     assert_output --partial "$expected"
 
-    expected="--config [file]"
+    expected="--config <file>"
     assert_output --partial "$expected"
 
     expected="-f, --force"
@@ -271,7 +305,7 @@ function test_command_help_lists_concise_options() { # @test
     assert_success
 
     local expected_options=$'Options:\n'
-    expected_options+=$'  --config [file]      No description\n'
+    expected_options+=$'  --config <file>      No description\n'
     expected_options+=$'  --dry-run            Dry run.\n'
     expected_options+=$'  -f, --force          Force deployment.\n\n'
 
@@ -294,7 +328,7 @@ function test_option_help_positions() { # @test
 
     local invocation
 
-    local expected_help=$'Usage: help.avo d, deploy [environment] [count] --config [file]\n'
+    local expected_help=$'Usage: help.avo d, deploy <environment> [count] --config <file>\n'
     expected_help+=$'No description\n\n'
     expected_help+=$'Arguments:\n'
     expected_help+=$'  file         Configuration file.     [type=file]\n\n'
@@ -321,7 +355,7 @@ function test_option_alias_help() { # @test
 
     assert_success
 
-    expected=$'Usage: help.avo d, deploy [environment] [count] -f, --force\n'
+    expected=$'Usage: help.avo d, deploy <environment> [count] -f, --force\n'
     expected+=$'Force deployment.\n\n'
     expected+=$'Mutually exclusive with:\n  @mode           --dry-run\n'
     assert_output "$expected"
@@ -345,8 +379,8 @@ function test_rejects_unknown_option_help() { # @test
         assert_failure 1
 
         expected="error: unknown option for command"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }
 
@@ -384,8 +418,8 @@ function test_rejects_non_public_command_help() { # @test
         assert_failure 1
 
         expected="error: unknown command:"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }
 

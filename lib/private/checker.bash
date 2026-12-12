@@ -8,99 +8,175 @@ set -Eeuo pipefail
 [[ -n "${_ARGIVO_CHECKER_LOADED:-}" ]] && return 0
 _ARGIVO_CHECKER_LOADED=true
 
+# Current source context for validation diagnostics
+_ARGIVO_VALIDATION_SCRIPT=""
+_ARGIVO_VALIDATION_LINE=""
+_ARGIVO_CHECK_MODE="first"
+_ARGIVO_VALIDATION_ERRORS=0
+_ARGIVO_VALIDATION_STRUCTURE_BLOCKED=false
+
 # Check the syntax of an argivo script
 function _argivo::check() {
     # An argivo script must be provided
     if (($# == 0)); then
-        echo "error: no script provided for checking"
-        echo "usage: argivo --check <script>"
+        echo "error: no script provided for checking" >&2
+        echo "usage: argivo --check <script>" >&2
         return 1
     fi
 
     local script="$1"
     shift
 
+	# Prepare the initial validation state
+    _ARGIVO_VALIDATION_SCRIPT="$script"
+    _ARGIVO_VALIDATION_LINE=""
+    _ARGIVO_CHECK_MODE="first"
+    _ARGIVO_VALIDATION_ERRORS=0
+    _ARGIVO_VALIDATION_STRUCTURE_BLOCKED=false
+
     # Verbose is disabled by default to avoid excessive output
     # during script execution and regular checks
     local verbose=false
 
-    # Check the verbose mode
-    if [[ "${1:-}" == "--verbose" ]]; then
-        echo "Checking $(basename "$script")..."
-        verbose=true
-        shift
-    fi
+    # Resolve checker options without exposing them as script arguments
+    while (($# > 0)); do
+        case "$1" in
+            --mode=first|--mode=all)
+                _ARGIVO_CHECK_MODE="${1#--mode=}"
+            ;;
 
-    # There should not be more arguments
-    if (($# != 0)); then
-        echo "error: unexpected argument: $1"
-        return 1
-    fi
+            --verbose)
+                echo "Checking $(basename "$script")..." >&2
+                verbose=true
+            ;;
+
+            *)
+                echo "error: unexpected argument: $1" >&2
+                return 1
+            ;;
+        esac
+
+        shift
+    done
 
     # Check that the script is a valid argivo script
-    _argivo::validate_script_structure "$script" || return 1
-    _argivo::validate_script_semantics "$script" || return 1
-    _argivo::validate_optparam_cli_names || return 1
-    _argivo::validate_internal_command_requirements || return 1
-    _argivo::validate_command_dependencies || return 1
+    _argivo::validate_script_structure "$script" || {
+        [[ "$_ARGIVO_CHECK_MODE" == "all" ]] || return 1
+    }
+
+	# Validate semantics only when structural errors do not prevent it
+    if [[ "$_ARGIVO_VALIDATION_STRUCTURE_BLOCKED" != "true" ]]; then
+        _argivo::validate_script_semantics "$script" || {
+            [[ "$_ARGIVO_CHECK_MODE" == "all" ]] || return 1
+        }
+    fi
+
+    _ARGIVO_VALIDATION_LINE=""
+
+    # Global metadata checks require a completely reliable semantic model
+	if ((_ARGIVO_VALIDATION_ERRORS == 0)); then
+		_argivo::validate_optparam_cli_names || _argivo::validation_can_continue || return 1
+		_argivo::validate_internal_command_requirements || _argivo::validation_can_continue || return 1
+		_argivo::validate_command_dependencies || _argivo::validation_can_continue || return 1
+	fi
+
+	# Reject the script if any validation errors have been detected
+    ((_ARGIVO_VALIDATION_ERRORS == 0)) || return 1
 
     # Show validation results if verbose is active
     if [[ "$verbose" == "true" ]]; then
-        echo "✓ Script structure and entry point are valid"
-        echo "✓ Bash syntax is valid"
-        echo "✓ Directives and annotations are valid"
-        echo "✓ Function names and aliases are valid and unique"
-        echo "✓ Parameter and declarative option definitions are valid"
-        echo "✓ Declarative option names have no CLI conflicts"
-        echo "✓ Internal command argument requirements are satisfied"
-        echo "✓ No circular command dependencies detected"
+        echo "✓ Script structure and entry point are valid" >&2
+        echo "✓ Bash syntax is valid" >&2
+        echo "✓ Directives and annotations are valid" >&2
+        echo "✓ Function names and aliases are valid and unique" >&2
+        echo "✓ Parameter and declarative option definitions are valid" >&2
+        echo "✓ Declarative option names have no CLI conflicts" >&2
+        echo "✓ Internal command argument requirements are satisfied" >&2
+        echo "✓ No circular command dependencies detected" >&2
 
-        echo
-        echo "No issues found"
+        echo >&2
+        echo "No issues found" >&2
     fi
 
     return 0
 }
 
+# Report a validation failure with its source location when available
+function _argivo::validation_error() {
+    local message="$1"
+    local line="${2:-${_ARGIVO_VALIDATION_LINE:-}}"
+
+	# Consider the error in the total validation error count
+	_ARGIVO_VALIDATION_ERRORS=$((_ARGIVO_VALIDATION_ERRORS + 1))
+
+    if [[ -n "${_ARGIVO_VALIDATION_SCRIPT:-}" ]]; then
+        local script_name="${_ARGIVO_VALIDATION_SCRIPT##*/}"
+
+        # Identify the exact declaration when validation resolved its line
+        if [[ -n "$line" ]]; then
+            printf 'error: %s:%s: %s\n' "$script_name" "$line" "$message" >&2
+
+        # Script-wide failures have no single source line
+        else
+            printf 'error: %s: %s\n' "$script_name" "$message" >&2
+        fi
+
+    # Failures raised before selecting a script have no source context
+    else
+        printf 'error: %s\n' "$message" >&2
+    fi
+}
+
+# Continue after a failed validation unit only when collecting all diagnostics
+function _argivo::validation_can_continue() {
+    [[ "${_ARGIVO_CHECK_MODE:-first}" == "all" ]]
+}
+
 # Perform basic checks of an Argivo script
 function _argivo::validate_script_structure() {
     local script="$1"
+    local initial_errors="$_ARGIVO_VALIDATION_ERRORS"
 
     # The script must exist and be readable
     if [[ ! -f "$script" || ! -r "$script" ]]; then
-        echo "error: script not found or is not readable"
+        echo "error: script not found or is not readable" >&2
+        _ARGIVO_VALIDATION_ERRORS=$((_ARGIVO_VALIDATION_ERRORS + 1))
+        _ARGIVO_VALIDATION_STRUCTURE_BLOCKED=true
         return 1
     fi
 
     # The argivo shebang should be included
     # shellcheck disable=SC2337
     if ! head -n1 "$script" | grep -qx "$_ARGIVO_REGEX_SHEBANG"; then
-        echo "error: missing argivo shebang"
-        return 1
+        _argivo::validation_error "missing argivo shebang" 1
+        _argivo::validation_can_continue || return 1
     fi
 
     local syntax_error
 
     # Check the Bash syntax without executing the script
     if ! syntax_error="$("$BASH" -n "$script" 2>&1)"; then
-        echo "error: invalid Bash syntax"
-        printf '%s\n' "$syntax_error"
-        return 1
+        _argivo::validation_error "invalid Bash syntax"
+        printf '%s\n' "$syntax_error" >&2
+
+        _ARGIVO_VALIDATION_STRUCTURE_BLOCKED=true
+        _argivo::validation_can_continue || return 1
     fi
 
     # Check for the presence of the main function
     if ! grep -Eq "$_ARGIVO_REGEX_MAIN" "$script"; then
-        echo "error: missing main function"
-        return 1
+        _argivo::validation_error "missing main function"
+        _argivo::validation_can_continue || return 1
     fi
 
-    return 0
+    ((_ARGIVO_VALIDATION_ERRORS == initial_errors))
 }
 
 # Perform semantic validation of an Argivo script
 # shellcheck disable=SC2034
 function _argivo::validate_script_semantics() {
     local script="$1"
+    local initial_errors="$_ARGIVO_VALIDATION_ERRORS"
 
     # Annotations and directives already declared
     # for the current function and script
@@ -122,17 +198,24 @@ function _argivo::validate_script_semantics() {
     local -A requires=()
     local -A parameters=()
     local -A optparams=()
+    local -A annotation_lines=()
 
     # Flags to track the state of the annotations
     local pending_annotations=false
+    local pending_annotation_line=""
     local hidden=false
     local alias=""
     local option=""
     local seen_optparam=false
+    local function_declaration_line=""
 
     local line
+    local line_number=0
 
     while IFS= read -r line; do
+        line_number=$((line_number + 1))
+        _ARGIVO_VALIDATION_LINE="$line_number"
+
         # Empty or blank lines should not be considered
         [[ "$line" =~ $_ARGIVO_REGEX_EMPTY ]] && continue
 
@@ -140,7 +223,7 @@ function _argivo::validate_script_semantics() {
         if [[ "$waiting_for_open_brace" == true ]]; then
             _argivo::consume_open_brace "$line" waiting_for_open_brace brace_depth && continue
 
-            echo "error: expected opening brace after function declaration"
+            _argivo::validation_error "expected opening brace after function declaration" "$function_declaration_line"
             return 1
         fi
 
@@ -158,8 +241,11 @@ function _argivo::validate_script_semantics() {
         # shellcheck disable=SC2155
         local commented_function_name="$(_argivo::get_commented_function_name "$line")"
 
+		# Since the function is commented, annotations must be reset so future
+		# detected commands or options do not use them
         if [[ -n "$commented_function_name" ]]; then
             pending_annotations=false
+            pending_annotation_line=""
             hidden=false
             alias=""
             option=""
@@ -169,6 +255,7 @@ function _argivo::validate_script_semantics() {
             optparams=()
             seen_optparam=false
             annotations=()
+            annotation_lines=()
             continue
         fi
 
@@ -179,16 +266,87 @@ function _argivo::validate_script_semantics() {
         if [[ -n "$function_name" ]]; then
             is_directive_section=false
             pending_annotations=false
+            pending_annotation_line=""
+            function_declaration_line="$line_number"
 
             # Initialize function body tracking
             _argivo::start_function_section "$line" is_function_section waiting_for_open_brace brace_depth
 
             # Validate function
-            _argivo::validate_main_function_annotations "$function_name" requires exclusions "$hidden" "$alias" "$option" || return 1
-            _argivo::validate_visibility_annotations "$function_name" "$hidden" "$alias" || return 1
-            _argivo::validate_option_annotations "$function_name" "$option" "$hidden" "$alias" requires || return 1
-            _argivo::validate_name_not_reserved "$function_name" help || return 1
-            _argivo::register_unique_value functions "$function_name" || return 1
+            _ARGIVO_VALIDATION_LINE="$function_declaration_line"
+
+            # Locate the earliest annotation forbidden on the main function
+            local restricted_annotation
+
+            for restricted_annotation in alias req excl hidden option; do
+                local restricted_line="${annotation_lines[$restricted_annotation]:-}"
+
+                # Ignore annotations that were not declared for this function
+                if [[ -n "$restricted_line" ]]; then
+                    local is_function_line=$((_ARGIVO_VALIDATION_LINE == function_declaration_line))
+                    local is_earlier_line=$((restricted_line < _ARGIVO_VALIDATION_LINE))
+
+                    # Prefer the first annotation and retain the earliest one thereafter
+                    if ((is_function_line || is_earlier_line)); then
+                        _ARGIVO_VALIDATION_LINE="$restricted_line"
+                    fi
+                fi
+            done
+
+            local function_valid=true
+
+            # Validate main-specific restrictions at the earliest offending annotation
+            if ! _argivo::validate_main_function_annotations "$function_name" requires exclusions "$hidden" "$alias" "$option"; then
+                function_valid=false
+                _argivo::validation_can_continue || return 1
+            fi
+
+            # Attribute visibility conflicts to the alias declaration
+            _ARGIVO_VALIDATION_LINE="${annotation_lines[alias]:-$function_declaration_line}"
+
+			# Validate visibility annotations only if the function is still valid
+            if $function_valid && ! _argivo::validate_visibility_annotations "$function_name" "$hidden" "$alias"; then
+                function_valid=false
+                _argivo::validation_can_continue || return 1
+            fi
+
+            # Resolve the earliest annotation that restricts command options
+            local restriction_line="${annotation_lines[hidden]:-${annotation_lines[req]:-}}"
+
+            # Compare declaration order only when @hidden is present and there is a declared requirement
+            if [[ -n "${annotation_lines[hidden]:-}" && -n "${annotation_lines[req]:-}" ]]; then
+				# A requirement declared before @hidden owns the failure
+				# shellcheck disable=SC2004
+				if ((${annotation_lines[req]} < ${annotation_lines[hidden]})); then
+					restriction_line="${annotation_lines[req]}"
+				fi
+            fi
+
+            # Attribute option relationship failures to the @option declaration
+            _ARGIVO_VALIDATION_LINE="${annotation_lines[option]:-$function_declaration_line}"
+
+            # Pass both relationship and restriction locations to option validation
+            if $function_valid && ! _argivo::validate_option_annotations \
+                    "$function_name" "$option" "$hidden" "$alias" requires \
+                    "${annotation_lines[option]:-$function_declaration_line}" \
+                    "${restriction_line:-$function_declaration_line}"; then
+                function_valid=false
+                _argivo::validation_can_continue || return 1
+            fi
+
+            # Function name failures belong to the function declaration itself
+            _ARGIVO_VALIDATION_LINE="$function_declaration_line"
+
+            # Ensure the function name is not reserved
+			if $function_valid && ! _argivo::validate_name_not_reserved "$function_name" help; then
+				function_valid=false
+				_argivo::validation_can_continue || return 1
+			fi
+
+			# Ensure the function name is unique before registering it
+			if $function_valid && ! _argivo::register_unique_value functions "$function_name"; then
+				_argivo::validation_can_continue || return 1
+			fi
 
             # Reset single-value annotations
             # for the next function
@@ -207,6 +365,7 @@ function _argivo::validate_script_semantics() {
             # Reset the annotation declaration
             # registry for the next function
             annotations=()
+            annotation_lines=()
 
             continue
         fi
@@ -216,119 +375,161 @@ function _argivo::validate_script_semantics() {
             local annotation="${BASH_REMATCH[1]}"
             local value="${BASH_REMATCH[2]}"
 
+            annotation_lines["$annotation"]="$line_number"
+
             # Annotations end the directive section and wait for a function
             if [[ "$annotation" != "argivo" ]]; then
                 is_directive_section=false
                 pending_annotations=true
+                [[ -n "$pending_annotation_line" ]] || pending_annotation_line="$line_number"
             fi
 
             case $annotation in
                 argivo)
-                    local directive="${value%%=*}"
-                    local directive_value="${value#*=}"
-
                     # Check @argivo requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_directive_section" true || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_DIRECTIVE_VALUE" || return 1
-                    _argivo::register_unique_value directives "$directive" || return 1
-                    _argivo::validate_directive_value "$annotation" "$directive" "$directive_value" || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_directive_section" true ||
+                       ! _argivo::validate_required_value "$annotation" "$value" ||
+                       ! _argivo::validate_directive_declaration "$value" directives; then
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
                 ;;
 
                 desc)
                     # Check @desc requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::register_unique_value annotations "$annotation" || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_required_value "$annotation" "$value" ||
+                       ! _argivo::register_unique_value annotations "$annotation"; then
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
                 ;;
 
                 param)
                     local parameter="${value%%[[:space:]]*}"
 
                     # Check @param requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_parameter_order "$seen_optparam" || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::validate_parameter_syntax "$value" || return 1
-                    _argivo::register_unique_value parameters "$parameter" || return 1
-                    _argivo::validate_parameter_type "$value" || return 1
-                    _argivo::validate_parameter_default "$value" "$parameter" || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_parameter_order "$seen_optparam" ||
+                       ! _argivo::validate_required_value "$annotation" "$value" ||
+                       ! _argivo::validate_parameter_syntax "$value" ||
+                       ! _argivo::validate_parameter_type "$value" ||
+                       ! _argivo::validate_parameter_default "$value" "$parameter" ||
+                       ! _argivo::register_unique_value parameters "$parameter"; then
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
                 ;;
 
                 optparam)
                     local optparam="${value%%[[:space:]]*}"
 
                     # Check @optparam requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::validate_optparam_syntax "$value" || return 1
-                    _argivo::register_unique_value optparams "$optparam" || return 1
-                    _argivo::validate_name_not_reserved "$optparam" help || return 1
-                    _argivo::validate_optparam_metadata "$value" "$optparam" || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_required_value "$annotation" "$value" ||
+                       ! _argivo::validate_optparam_syntax "$value" ||
+                       ! _argivo::validate_name_not_reserved "$optparam" help ||
+                       ! _argivo::validate_optparam_metadata "$value" "$optparam" ||
+                       ! _argivo::register_unique_value optparams "$optparam"; then
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
 
                     seen_optparam=true
                 ;;
 
                 alias)
-                    alias="$value"
-
                     # Check @alias requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER" || return 1
-                    _argivo::validate_name_not_reserved "$value" h || return 1
-                    _argivo::validate_value_not_registered _ARGIVO_FUNCTIONS "$value" || return 1
-                    _argivo::register_unique_value annotations "$annotation" || return 1
-                    _argivo::register_unique_value aliases "$value" || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_required_value "$annotation" "$value" ||
+                       ! _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER" ||
+                       ! _argivo::validate_name_not_reserved "$value" h ||
+                       ! _argivo::validate_value_not_registered _ARGIVO_FUNCTIONS "$value" ||
+                       ! _argivo::register_unique_value annotations "$annotation" ||
+                       ! _argivo::register_unique_value aliases "$value"; then
+                        alias=""
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
+
+                    alias="$value"
                 ;;
 
                 hidden)
-                    hidden=true
-
                     # Check @hidden requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_forbidden_value "$annotation" "$value" || return 1
-                    _argivo::register_unique_value annotations "$annotation" || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_forbidden_value "$annotation" "$value" ||
+                       ! _argivo::register_unique_value annotations "$annotation"; then
+                        hidden=false
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
+
+                    hidden=true
                 ;;
 
                 option)
-                    option="$value"
-
                     # Check @option requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER" || return 1
-                    _argivo::register_unique_value annotations "$annotation" || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_required_value "$annotation" "$value" ||
+                       ! _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER" ||
+                       ! _argivo::register_unique_value annotations "$annotation"; then
+                        option=""
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
+
+                    option="$value"
                 ;;
 
                 example)
                     # Check @example requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_required_value "$annotation" "$value"; then
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
                 ;;
 
                 excl)
                     # Check @excl requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER_LIST" || return 1
-                    _argivo::register_unique_value annotations "$annotation" || return 1
-                    _argivo::register_exclusion_groups "$value" exclusions || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_required_value "$annotation" "$value" ||
+                       ! _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER_LIST" ||
+                       ! _argivo::register_unique_value annotations "$annotation" ||
+                       ! _argivo::register_exclusion_groups "$value" exclusions; then
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
                 ;;
 
                 req)
                     # Check @req requirements
-                    _argivo::validate_declaration_section "$annotation" "$is_function_section" false || return 1
-                    _argivo::validate_required_value "$annotation" "$value" || return 1
-                    _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER_LIST" || return 1
-                    _argivo::register_unique_value annotations "$annotation" || return 1
-                    _argivo::register_command_requirements "$value" requires || return 1
+                    if ! _argivo::validate_declaration_section "$annotation" "$is_function_section" false ||
+                       ! _argivo::validate_required_value "$annotation" "$value" ||
+                       ! _argivo::validate_value_syntax "$annotation" "$value" "$_ARGIVO_REGEX_IDENTIFIER_LIST" ||
+                       ! _argivo::register_unique_value annotations "$annotation" ||
+                       ! _argivo::register_command_requirements "$value" requires; then
+                        unset 'annotation_lines[$annotation]'
+                        _argivo::validation_can_continue || return 1
+                        continue
+                    fi
                 ;;
 
                 # The annotation or directive is not supported
                 *)
-                    echo "error: unsupported annotation or directive: $annotation"
-                    return 1
+                    _argivo::validation_error "unsupported annotation or directive: $annotation"
+                    unset 'annotation_lines[$annotation]'
+                    _argivo::validation_can_continue || return 1
                 ;;
             esac
         fi
@@ -336,17 +537,17 @@ function _argivo::validate_script_semantics() {
 
     # There must not be any annotations without an associated function
     if $pending_annotations; then
-        echo "error: annotations are not associated with a function"
-        return 1
+        _argivo::validation_error "annotations are not associated with a function" "$pending_annotation_line"
+        _argivo::validation_can_continue || return 1
     fi
 
     # A function declaration cannot be left without an opening brace
     if $waiting_for_open_brace; then
-        echo "error: expected opening brace after function declaration"
+        _argivo::validation_error "expected opening brace after function declaration" "$function_declaration_line"
         return 1
     fi
 
-    return 0
+    ((_ARGIVO_VALIDATION_ERRORS == initial_errors))
 }
 
 # Check that an annotation is allowed in the current section
@@ -358,7 +559,7 @@ function _argivo::validate_declaration_section() {
     # The passed annotation can only be defined in
     # certain parts of the Argivo script
     if [[ "$current_state" != "$expected_state" ]]; then
-        echo "error: @$name is not allowed in this section"
+        _argivo::validation_error "@$name is not allowed in this section"
         return 1
     fi
 
@@ -371,7 +572,7 @@ function _argivo::validate_parameter_order() {
 
     # Parameters need to always be declared before option parameters
     if [[ "$optparam_declared" == "true" ]]; then
-        echo "error: @param cannot be declared after @optparam"
+        _argivo::validation_error "@param cannot be declared after @optparam"
         return 1
     fi
 
@@ -385,7 +586,7 @@ function _argivo::validate_required_value() {
 
     # The passed annotation requires a value
     if [[ -z "$value" ]]; then
-        echo "error: @$name annotation requires a value"
+        _argivo::validation_error "@$name annotation requires a value"
         return 1
     fi
 
@@ -399,7 +600,7 @@ function _argivo::validate_forbidden_value() {
 
     # The passed annotation does not require a value
     if [[ -n "$value" ]]; then
-        echo "error: @$name annotation should not have a value"
+        _argivo::validation_error "@$name annotation should not have a value"
         return 1
     fi
 
@@ -415,7 +616,7 @@ function _argivo::validate_value_syntax() {
     # Annotations and directives must conform
     # to their expected syntax
     if ! [[ "$value" =~ $regex ]]; then
-        echo "error: invalid @$name syntax"
+        _argivo::validation_error "invalid @$name syntax"
         return 1
     fi
 
@@ -428,7 +629,7 @@ function _argivo::validate_parameter_syntax() {
 
     # Validate the parameter name and general annotation shape
     if ! [[ "$value" =~ $_ARGIVO_REGEX_TYPED_ANNOTATION_SYNTAX ]]; then
-        echo "error: invalid @param syntax"
+        _argivo::validation_error "invalid @param syntax"
         return 1
     fi
 
@@ -436,7 +637,7 @@ function _argivo::validate_parameter_syntax() {
 
     # Split the annotation into its name, metadata, and description tokens
     if ! _argivo::scan_typed_annotation "$value" parts; then
-        echo "error: invalid @param syntax"
+        _argivo::validation_error "invalid @param syntax"
         return 1
     fi
 
@@ -454,7 +655,7 @@ function _argivo::validate_parameter_syntax() {
             type=*)
                 # Check type syntax
                 if ! [[ "$token" =~ $_ARGIVO_REGEX_TYPE_TOKEN ]]; then
-                    echo "error: invalid @param syntax"
+                    _argivo::validation_error "invalid @param syntax"
                     return 1
                 fi
 
@@ -466,7 +667,7 @@ function _argivo::validate_parameter_syntax() {
 
                 # Check default syntax
                 if ! _argivo::decode_default_token "$token" decoded_default; then
-                    echo "error: invalid @param syntax"
+                    _argivo::validation_error "invalid @param syntax"
                     return 1
                 fi
 
@@ -480,7 +681,7 @@ function _argivo::validate_parameter_syntax() {
 
             # Token is not supported in Argivo
             *=*)
-                echo "error: invalid @param syntax"
+                _argivo::validation_error "invalid @param syntax"
                 return 1
             ;;
 
@@ -492,7 +693,7 @@ function _argivo::validate_parameter_syntax() {
 
         # Reject a property that has already appeared in this annotation
         if [[ -n "${seen[$metadata_name]:-}" ]]; then
-            echo "error: duplicate @param metadata: $metadata_name"
+            _argivo::validation_error "duplicate @param metadata: $metadata_name"
             return 1
         fi
 
@@ -558,7 +759,7 @@ function _argivo::validate_optparam_syntax() {
 
     # Validate the option name and general annotation shape
     if ! [[ "$value" =~ $_ARGIVO_REGEX_TYPED_ANNOTATION_SYNTAX ]]; then
-        echo "error: invalid @optparam syntax"
+        _argivo::validation_error "invalid @optparam syntax"
         return 1
     fi
 
@@ -566,7 +767,7 @@ function _argivo::validate_optparam_syntax() {
 
     # Split the annotation into its name, metadata, and description tokens
     if ! _argivo::scan_typed_annotation "$value" parts; then
-        echo "error: invalid @optparam syntax"
+        _argivo::validation_error "invalid @optparam syntax"
         return 1
     fi
 
@@ -583,7 +784,7 @@ function _argivo::validate_optparam_syntax() {
         # Recognised metadata cannot resume after description text
         if $description_started; then
             if [[ "$token" == type=* || "$token" == default=* || "$token" == excl=* ]]; then
-                echo "error: @optparam metadata cannot follow its description"
+                _argivo::validation_error "@optparam metadata cannot follow its description"
                 return 1
             fi
 
@@ -594,13 +795,13 @@ function _argivo::validate_optparam_syntax() {
         case "$token" in
             type=*)
                 if $exclusion_seen; then
-                    echo "error: @optparam excl metadata must immediately precede its description"
+                    _argivo::validation_error "@optparam excl metadata must immediately precede its description"
                     return 1
                 fi
 
                 # Check type syntax
                 if ! [[ "$token" =~ $_ARGIVO_REGEX_TYPE_TOKEN ]]; then
-                    echo "error: invalid @optparam syntax"
+                    _argivo::validation_error "invalid @optparam syntax"
                     return 1
                 fi
 
@@ -609,7 +810,7 @@ function _argivo::validate_optparam_syntax() {
 
             default=*)
                 if $exclusion_seen; then
-                    echo "error: @optparam excl metadata must immediately precede its description"
+                    _argivo::validation_error "@optparam excl metadata must immediately precede its description"
                     return 1
                 fi
 
@@ -617,7 +818,7 @@ function _argivo::validate_optparam_syntax() {
 
                 # Check default syntax
                 if ! _argivo::decode_default_token "$token" decoded_default; then
-                    echo "error: invalid @optparam syntax"
+                    _argivo::validation_error "invalid @optparam syntax"
                     return 1
                 fi
 
@@ -627,7 +828,7 @@ function _argivo::validate_optparam_syntax() {
             excl=*)
                 # Check exclusion-group syntax
                 if ! [[ "$token" =~ $_ARGIVO_REGEX_EXCL_TOKEN ]]; then
-                    echo "error: invalid @optparam syntax"
+                    _argivo::validation_error "invalid @optparam syntax"
                     return 1
                 fi
 
@@ -638,13 +839,13 @@ function _argivo::validate_optparam_syntax() {
             optional)
                 # Optional is reserved for command parameters, as @optparam
                 # needs to allways be declared with default
-                echo "error: unsupported @optparam property: optional"
+                _argivo::validation_error "unsupported @optparam property: optional"
                 return 1
             ;;
 
             # Token is not supported in Argivo
             *=*)
-                echo "error: unsupported @optparam property: ${token%%=*}"
+                _argivo::validation_error "unsupported @optparam property: ${token%%=*}"
                 return 1
             ;;
 
@@ -657,7 +858,7 @@ function _argivo::validate_optparam_syntax() {
 
         # Each supported metadata property may only appear once
         if [[ -n "${seen[$metadata_name]:-}" ]]; then
-            echo "error: duplicate @optparam metadata: $metadata_name"
+            _argivo::validation_error "duplicate @optparam metadata: $metadata_name"
             return 1
         fi
 
@@ -677,7 +878,7 @@ function _argivo::validate_optparam_metadata() {
 
     # The declared identifier must also produce a valid long option name
     if [[ ! "$(_argivo::get_option_cli_name "$optparam")" =~ $_ARGIVO_REGEX_LONG_OPTION_NAME ]]; then
-        echo "error: invalid @optparam name: $optparam"
+        _argivo::validation_error "invalid @optparam name: $optparam"
         return 1
     fi
 
@@ -691,7 +892,7 @@ function _argivo::validate_optparam_metadata() {
     # Boolean optparams use presence semantics and canonical true/false values
     if [[ "$type" == "boolean" ]]; then
         if $default_declared; then
-            echo "error: boolean @optparam '$optparam' cannot declare a default"
+            _argivo::validation_error "boolean @optparam '$optparam' cannot declare a default"
             return 1
         fi
 
@@ -700,19 +901,19 @@ function _argivo::validate_optparam_metadata() {
 
     # Non-boolean types use the established public validator registry
     if [[ -n "$type" ]] && ! declare -F "argivo::is_$type" >/dev/null; then
-        echo "error: unknown parameter type: $type"
+        _argivo::validation_error "unknown parameter type: $type"
         return 1
     fi
 
     # Every non-boolean declarative option needs an initial value
     if ! $default_declared; then
-        echo "error: non-boolean @optparam '$optparam' requires a default"
+        _argivo::validation_error "non-boolean @optparam '$optparam' requires a default"
         return 1
     fi
 
     # Typed defaults must satisfy the same validator as supplied values
     if [[ -n "$type" ]] && ! "argivo::is_$type" "$default"; then
-        echo "error: invalid default value '$default' for @optparam '$optparam'"
+        _argivo::validation_error "invalid default value '$default' for @optparam '$optparam'"
         return 1
     fi
 
@@ -722,6 +923,7 @@ function _argivo::validate_optparam_metadata() {
 # Reject CLI names that would make command or option resolution ambiguous
 function _argivo::validate_optparam_cli_names() {
     local command optparam cli_name candidate alias target
+    local initial_errors="$_ARGIVO_VALIDATION_ERRORS"
 
     # Inspect every declarative option in its parent command namespace
     for command in "${!_ARGIVO_OPTPARAMS[@]}"; do
@@ -731,8 +933,10 @@ function _argivo::validate_optparam_cli_names() {
             # Command names occupy the same bare token namespace
             for candidate in "${!_ARGIVO_COMMANDS[@]}"; do
                 if [[ "$cli_name" == "$candidate" ]]; then
-                    echo "error: declarative option '$cli_name' conflicts with command '$candidate'"
-                    return 1
+                    _argivo::validation_error \
+                        "declarative option '$cli_name' conflicts with command '$candidate'" \
+                        "${_ARGIVO_SOURCE_LINES["optparam:$command:$optparam"]:-}"
+                    _argivo::validation_can_continue || return 1
                 fi
             done
 
@@ -741,8 +945,11 @@ function _argivo::validate_optparam_cli_names() {
                 [[ "${_ARGIVO_OPTIONS[$candidate]}" == "$command" ]] || continue
 
                 if [[ "$cli_name" == "$(_argivo::get_option_cli_name "$candidate")" ]]; then
-                    echo "error: duplicate option name for command '$command': $cli_name"
-                    return 1
+                    _argivo::validation_error \
+                        "duplicate option name for command '$command': $cli_name" \
+                        "${_ARGIVO_SOURCE_LINES["optparam:$command:$optparam"]:-}"
+
+                    _argivo::validation_can_continue || return 1
                 fi
             done
 
@@ -753,38 +960,83 @@ function _argivo::validate_optparam_cli_names() {
                 # Check for conflicts with command aliases and sibling option aliases
                 if [[ "$cli_name" == "$alias" ]]; then
                     if [[ -n "${_ARGIVO_COMMANDS[$target]:-}" ]] || [[ "${_ARGIVO_OPTIONS[$target]:-}" == "$command" ]]; then
-                        echo "error: declarative option '$cli_name' conflicts with alias '$alias'"
-                        return 1
+                        _argivo::validation_error \
+                            "declarative option '$cli_name' conflicts with alias '$alias'" \
+                            "${_ARGIVO_SOURCE_LINES["optparam:$command:$optparam"]:-}"
+
+                        _argivo::validation_can_continue || return 1
                     fi
                 fi
             done
         done
     done
 
-    return 0
+    ((_ARGIVO_VALIDATION_ERRORS == initial_errors))
 }
 
-# Validate an Argivo directive value
-function _argivo::validate_directive_value() {
-    local annotation="$1"
-    local directive="$2"
-    local value="$3"
+# Validate one complete Argivo directive declaration
+function _argivo::validate_directive_declaration() {
+    local value="$1"
+    local registry_name="$2"
+    local -a parts=()
+    local part
+    local directive
+    local directive_value
+    local mode=""
+
+    read -r -a parts <<< "$value"
+
+    # Every directive attribute is a whitespace-delimited key=value token
+    for part in "${parts[@]}"; do
+        if [[ ! "$part" =~ $_ARGIVO_REGEX_DIRECTIVE_VALUE ]]; then
+            _argivo::validation_error "invalid @argivo syntax"
+            return 1
+        fi
+    done
+
+    directive="${parts[0]%%=*}"
+    directive_value="${parts[0]#*=}"
 
     case "$directive" in
         check)
-            # Check @argivo check requirements
-            _argivo::validate_value_syntax "$annotation $directive" "$value" "$_ARGIVO_REGEX_BOOLEAN" || return 1
+            # Check accepts only the optional mode attribute
+            if ((${#parts[@]} > 2)) ||
+               [[ -n "${parts[1]:-}" && "${parts[1]%%=*}" != "mode" ]]; then
+                _argivo::validation_error "invalid @argivo check syntax"
+                return 1
+            fi
+
+            _argivo::validate_value_syntax "argivo check" "$directive_value" "$_ARGIVO_REGEX_BOOLEAN" || return 1
+
+			# Validate that the mode is supported
+            if [[ -n "${parts[1]:-}" ]]; then
+                mode="${parts[1]#*=}"
+
+                # Disabled checking deliberately ignores its configured mode
+                if [[ "$directive_value" == "true" && "$mode" != "first" && "$mode" != "all" ]]; then
+                    _argivo::validation_error "unsupported checking mode: $mode"
+                    return 1
+                fi
+            fi
+
+            _argivo::register_unique_value "$registry_name" "$directive" || return 1
         ;;
 
         version)
-            # Check @argivo version requirements
-            _argivo::validate_value_syntax "$annotation $directive" "$value" "$_ARGIVO_REGEX_VERSION" || return 1
-            _argivo::validate_version_compatibility "$value" || return 1
+			# Version accepts only the version attribute
+            if ((${#parts[@]} != 1)); then
+                _argivo::validation_error "invalid @argivo version syntax"
+                return 1
+            fi
+
+            _argivo::validate_value_syntax "argivo version" "$directive_value" "$_ARGIVO_REGEX_VERSION" || return 1
+            _argivo::validate_version_compatibility "$directive_value" || return 1
+            _argivo::register_unique_value "$registry_name" "$directive" || return 1
         ;;
 
         # Directive is not currently supported in Argivo
         *)
-            echo "error: unsupported @$annotation directive: $directive"
+            _argivo::validation_error "unsupported @argivo directive: $directive"
             return 1
         ;;
     esac
@@ -803,7 +1055,7 @@ function _argivo::validate_version_compatibility() {
     # Compatibility requires the script and interpreter
     # to share the same major version
     if [[ "$required_major" != "$current_major" ]]; then
-        echo "error: this script requires Argivo $required_major.x.x (current: $_ARGIVO_VERSION)"
+        _argivo::validation_error "this script requires Argivo $required_major.x.x (current: $_ARGIVO_VERSION)"
         return 1
     fi
 
@@ -822,7 +1074,7 @@ function _argivo::validate_main_function_annotations() {
     # These requirements are only applied on the main function
     if [[ "$function_name" == "main" ]]; then
         if [[ -n "${required[*]}" || -n "${excluded[*]}" || "$hidden" == true || -n "$alias" || -n "$option" ]]; then
-            echo "error: main function cannot use @alias, @req, @excl, @hidden or @option"
+            _argivo::validation_error "main function cannot use @alias, @req, @excl, @hidden or @option"
             return 1
         fi
     fi
@@ -837,25 +1089,27 @@ function _argivo::validate_option_annotations() {
     local hidden="$3"
     local alias="$4"
     local -n required="$5"
+    local option_line="$6"
+    local restriction_line="$7"
 
     # Regular commands do not declare a parent command
     [[ -n "$parent" ]] || return 0
 
     # Option handlers must be public functions
     if [[ "$function_name" == _* || "$function_name" == argivo::* ]]; then
-        echo "error: private function '$function_name' cannot be a command option"
+        _argivo::validation_error "private function '$function_name' cannot be a command option" "$option_line"
         return 1
     fi
 
     # Options cannot be hidden or depend on other commands
     if [[ "$hidden" == "true" || -n "${required[*]}" ]]; then
-        echo "error: option '$function_name' cannot use @hidden or @req"
+        _argivo::validation_error "option '$function_name' cannot use @hidden or @req" "$restriction_line"
         return 1
     fi
 
     # The parent must be a public command that can be invoked directly
     if [[ -z "${_ARGIVO_COMMANDS[$parent]:-}" ]] || ! _argivo::is_public_command "$parent"; then
-        echo "error: invalid parent command '$parent' for option '$function_name'"
+        _argivo::validation_error "invalid parent command '$parent' for option '$function_name'" "$option_line"
         return 1
     fi
 
@@ -873,13 +1127,13 @@ function _argivo::validate_visibility_annotations() {
 
     # Hidden commands cannot expose a public alias
     if [[ "$hidden" == "true" ]]; then
-        echo "error: hidden command '$command' cannot define an alias"
+        _argivo::validation_error "hidden command '$command' cannot define an alias"
         return 1
     fi
 
     # Private commands cannot expose a public alias
     if [[ "$command" == _* || "$command" == argivo::* ]]; then
-        echo "error: private command '$command' cannot define an alias"
+        _argivo::validation_error "private command '$command' cannot define an alias"
         return 1
     fi
 
@@ -888,6 +1142,7 @@ function _argivo::validate_visibility_annotations() {
 
 # Reject automatic internal requirements whose arguments cannot be inferred
 function _argivo::validate_internal_command_requirements() {
+    local initial_errors="$_ARGIVO_VALIDATION_ERRORS"
     local command
     local required
     local param
@@ -932,13 +1187,15 @@ function _argivo::validate_internal_command_requirements() {
                 printf -v missing_params_text '%s, ' "${missing_params[@]}"
                 missing_params_text="${missing_params_text%, }"
 
-                echo "error: $visibility command '$required' required by '$command' has mandatory parameters: $missing_params_text"
-                return 1
+                _argivo::validation_error \
+                    "$visibility command '$required' required by '$command' has mandatory parameters: $missing_params_text" \
+                    "${_ARGIVO_SOURCE_LINES["requirement:$command:$required"]:-}"
+                _argivo::validation_can_continue || return 1
             fi
         done
     done
 
-    return 0
+    ((_ARGIVO_VALIDATION_ERRORS == initial_errors))
 }
 
 # Check that a name is not reserved
@@ -952,7 +1209,7 @@ function _argivo::validate_name_not_reserved() {
     # name used by the Argivo interpreter
     for reserved in "$@"; do
         if [[ "$name" == "$reserved" ]]; then
-            echo "error: reserved name: $name"
+            _argivo::validation_error "reserved name: $name"
             return 1
         fi
     done
@@ -972,7 +1229,7 @@ function _argivo::validate_parameter_type() {
         # There must be a public function associated
         # with the passed parameter type
         if ! declare -F "$validator" >/dev/null; then
-            echo "error: unknown parameter type: $type"
+            _argivo::validation_error "unknown parameter type: $type"
             return 1
         fi
     fi
@@ -993,14 +1250,13 @@ function _argivo::validate_parameter_default() {
         if type="$(_argivo::get_typed_metadata "$value" type)"; then
             local validator="argivo::is_$type"
 
-            # The default value must be valid for the
-            # parameter's declared type
+            # The default value must be valid for the parameter's declared type
             if ! "$validator" "$default"; then
-                echo "error: invalid default value '$default' for parameter '$parameter'"
+                _argivo::validation_error "invalid default value '$default' for parameter '$parameter'"
                 return 1
             fi
         else
-            echo "error: default value '$default' declared without a parameter type for '$parameter'"
+            _argivo::validation_error "default value '$default' declared without a parameter type for '$parameter'"
             return 1
         fi
     fi
@@ -1016,7 +1272,7 @@ function _argivo::validate_value_not_registered() {
 
     # Values must be unique within their registry
     if [[ -n "${registry[$value]:-}" ]]; then
-        echo "error: value '$value' is already registered"
+        _argivo::validation_error "value '$value' is already registered"
         return 1
     fi
 
@@ -1031,7 +1287,7 @@ function _argivo::validate_value_registered() {
 
     # The value must already exist in the registry
     if [[ -z "${registry[$value]:-}" ]]; then
-        echo "error: value '$value' is not registered"
+        _argivo::validation_error "value '$value' is not registered"
         return 1
     fi
 
@@ -1092,6 +1348,8 @@ function _argivo::validate_command_dependencies() {
     local command
     local required
     local dependent
+    local cycle_line=""
+    local requirement_line
 
     # Initialize the number of requirements for every command
     for command in "${!_ARGIVO_COMMANDS[@]}"; do
@@ -1142,7 +1400,23 @@ function _argivo::validate_command_dependencies() {
 
     # Unprocessed commands indicate at least one dependency cycle
     if ((processed_commands != ${#_ARGIVO_COMMANDS[@]})); then
-        echo "error: circular command dependency detected"
+        # Anchor the graph failure to the earliest unresolved requirement so
+        # associative-array iteration cannot affect the reported location
+        for command in "${!_ARGIVO_REQUIRES[@]}"; do
+            ((${dependency_count[$command]:-0} > 0)) || continue
+
+            for required in ${_ARGIVO_REQUIRES[$command]}; do
+                ((${dependency_count[$required]:-0} > 0)) || continue
+                requirement_line="${_ARGIVO_SOURCE_LINES["requirement:$command:$required"]:-}"
+                [[ -n "$requirement_line" ]] || continue
+
+                if [[ -z "$cycle_line" ]] || ((requirement_line < cycle_line)); then
+                    cycle_line="$requirement_line"
+                fi
+            done
+        done
+
+        _argivo::validation_error "circular command dependency detected" "$cycle_line"
         return 1
     fi
 

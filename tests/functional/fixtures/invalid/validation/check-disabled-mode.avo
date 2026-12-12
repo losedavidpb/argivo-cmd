@@ -1,0 +1,8 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+# @argivo check=false mode=first
+
+# @unknown
+function main() {
+    printf 'checker bypassed\n';
+}

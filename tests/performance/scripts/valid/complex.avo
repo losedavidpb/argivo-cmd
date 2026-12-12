@@ -1,0 +1,48 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+# @desc Combined benchmark script.
+# @optparam verbose type=boolean
+function main() {
+    : "$1"
+}
+
+# @param source type=text default=workspace
+function prepare() {
+    : "$1"
+}
+
+# @req prepare
+function build() {
+    :
+}
+
+# @req build
+# @alias r
+# @param environment
+# @optparam force type=boolean
+# @optparam tag type=text default=latest
+function release() {
+    : "$1" "$2" "$3"
+}
+
+# @option release
+# @param path type=text default=dist
+function output() {
+    : "$1"
+}
+
+# @excl format
+function json() {
+    :
+}
+
+# @excl format
+function yaml() {
+    :
+}
+
+# @hidden
+function internal() {
+    :
+}

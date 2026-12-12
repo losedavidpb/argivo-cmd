@@ -1,6 +1,6 @@
 #!/usr/bin/env argivo
 # shellcheck shell=bash
-# @argivo version=3.99.99
+# @argivo version=4.0.0
 
 function main() {
     :;

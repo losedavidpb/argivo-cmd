@@ -1,0 +1,29 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :
+}
+
+function start() {
+    :
+}
+
+# @option start
+# @alias v
+function verbose() {
+    :
+}
+
+# @option start
+# @param path
+function output() {
+    : "$1"
+}
+
+# @param channel
+# @optparam force type=boolean
+# @optparam retries type=natural default=3
+function publish() {
+    : "$1" "$2" "$3"
+}

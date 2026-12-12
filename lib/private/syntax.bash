@@ -21,7 +21,7 @@ _ARGIVO_REGEX_FUNCTION_2="^[[:space:]]*([a-zA-Z_][a-zA-Z0-9_]*)[[:space:]]*\(\)(
 _ARGIVO_REGEX_MAIN="^[[:space:]]*(function[[:space:]]+)?main[[:space:]]*(\(\))?[[:space:]]*(\{|$)"
 
 # Directives
-_ARGIVO_REGEX_DIRECTIVE="^[[:space:]]*#[[:space:]]*@argivo[[:space:]]+([a-zA-Z_][a-zA-Z0-9_-]*)=(.*)$"
+_ARGIVO_REGEX_DIRECTIVE="^[[:space:]]*#[[:space:]]*@argivo[[:space:]]+(.+)$"
 _ARGIVO_REGEX_DIRECTIVE_VALUE="^([a-zA-Z_][a-zA-Z0-9_-]*)=([^[:space:]]+)$"
 
 # Annotations

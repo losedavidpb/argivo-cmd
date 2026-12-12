@@ -1,7 +1,7 @@
 #!/usr/bin/env argivo
 # shellcheck shell=bash
 # @argivo check=true
-# @argivo version=3.0.0
+# @argivo version=4.0.0
 
 # @desc Main description.
 # @param value type=text default=sample optional Main value.

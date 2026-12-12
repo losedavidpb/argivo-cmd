@@ -1,0 +1,24 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :
+}
+
+function start() {
+    :
+}
+
+# @alias s
+function status() {
+    :
+}
+
+function stop() {
+    :
+}
+
+# @hidden
+function internal() {
+    :
+}

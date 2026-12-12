@@ -1,0 +1,17 @@
+#!/usr/bin/env argivo
+
+# @argivo check=true mode=all
+
+# @unknown
+function first() {
+    :
+}
+
+# @hidden invalid
+function second() {
+    :
+}
+
+function main() {
+    printf 'should not execute\n'
+}

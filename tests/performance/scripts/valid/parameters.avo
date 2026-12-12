@@ -1,0 +1,18 @@
+#!/usr/bin/env argivo
+# shellcheck shell=bash
+
+function main() {
+    :
+}
+
+# @param name
+function greet() {
+    : "$1"
+}
+
+# @param message
+# @param destination type=text default=stdout
+# @param copies type=natural default=1
+function send() {
+    : "$1" "$2" "$3"
+}

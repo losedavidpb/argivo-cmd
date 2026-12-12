@@ -32,8 +32,8 @@ release/
 ## Project notes
 TODO.*
 
-# Code coverage reports
-tests/coverage/
+# Generated test reports
+tests/reports/
 
 # Codex
 .agents

@@ -13,8 +13,8 @@ function test_fixture_is_valid() { # @test
     assert_success
 
     expected="No issues found"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Capture successful output and status
@@ -111,7 +111,7 @@ function test_runner_works_outside_repository() { # @test
 
         exec bash "$@"
     ' _ "$ARGIVO_TEST_ROOT/test.bash" \
-        tests/cases/validation_test.bash test_minimal_script_is_valid
+        tests/functional/cases/validation_test.bash test_minimal_script_is_valid
 
     assert_success
 

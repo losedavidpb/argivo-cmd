@@ -13,8 +13,8 @@ function test_minimal_script_is_valid() { # @test
     assert_success
 
     expected="No issues found"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Accept every supported scanner layout and annotation shape
@@ -38,8 +38,8 @@ function test_supported_structures_are_valid() { # @test
         assert_success
 
         expected="No issues found"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }
 
@@ -52,8 +52,8 @@ function test_commented_function_discards_its_annotations() { # @test
     assert_success
 
     expected="No issues found"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     run_argivo valid/validation/commented-functions.avo
 
@@ -119,8 +119,50 @@ function test_invalid_declarations_are_rejected() { # @test
         assert_failure 1
 
         expected="error:"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
+    done
+}
+
+# Report exact source locations for representative validation failures
+function test_validation_diagnostics_include_source_locations() { # @test
+    local expected
+    local filename
+    local path
+    local i
+
+    local -a fixtures=(
+        validation/directive-unsupported
+        parameters/param-invalid-default
+        validation/duplicate-function
+        validation/annotation-orphaned
+        dependencies/requirement-unknown-command
+        options/optparam-command-conflict
+    )
+
+    local -a source_lines=(3 4 10 8 4 8)
+
+    local -a diagnostics=(
+        "unsupported @argivo directive: mode"
+        "invalid default value 'invalid' for parameter 'value'"
+        "value 'repeated' is already registered"
+        "annotations are not associated with a function"
+        "value 'absent' is not registered"
+        "declarative option 'deploy' conflicts with command 'deploy'"
+    )
+
+    for ((i = 0; i < ${#fixtures[@]}; i++)); do
+        path="$(fixture "invalid/${fixtures[$i]}.avo")"
+        filename="${path##*/}"
+
+        run_argivo "invalid/${fixtures[$i]}.avo"
+
+        assert_failure 1
+
+        expected="error: $filename:${source_lines[$i]}: ${diagnostics[$i]}"
+        expected+=$'\n'
+        assert_output ""
+        assert_stderr "$expected"
     done
 }
 
@@ -133,14 +175,15 @@ function test_optparam_metadata_orders_are_valid() { # @test
     assert_success
 
     expected="No issues found"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Reject invalid or misplaced optparam exclusion metadata
 function test_optparam_exclusion_metadata_is_validated() { # @test
     local expected
     local i
+
     local -a fixtures=(
         optparam-empty-exclusion
         optparam-invalid-exclusion
@@ -148,12 +191,13 @@ function test_optparam_exclusion_metadata_is_validated() { # @test
         optparam-exclusion-after-description
         optparam-exclusion-before-metadata
     )
+
     local -a diagnostics=(
-        "error: invalid @optparam syntax"
-        "error: invalid @optparam syntax"
-        "error: duplicate @optparam metadata: excl"
-        "error: @optparam metadata cannot follow its description"
-        "error: @optparam excl metadata must immediately precede its description"
+        "invalid @optparam syntax"
+        "invalid @optparam syntax"
+        "duplicate @optparam metadata: excl"
+        "@optparam metadata cannot follow its description"
+        "@optparam excl metadata must immediately precede its description"
     )
 
     for ((i = 0; i < ${#fixtures[@]}; i++)); do
@@ -162,8 +206,8 @@ function test_optparam_exclusion_metadata_is_validated() { # @test
         assert_failure 1
 
         expected="${diagnostics[$i]}"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 }
 
@@ -176,8 +220,8 @@ function test_parameter_metadata_order_is_valid() { # @test
     assert_success
 
     expected="No issues found"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Reject a default value declared without a parameter type
@@ -188,9 +232,9 @@ function test_default_without_type_is_rejected() { # @test
 
     assert_failure 1
 
-    expected="error: default value 'item' declared without a parameter type for 'value'"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="default value 'item' declared without a parameter type for 'value'"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Preserve function boundaries across multiline quoted strings
@@ -202,8 +246,8 @@ function test_multiline_quote_scanner_preserves_function_boundaries() { # @test
     assert_success
 
     expected="No issues found"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Reject a function whose name only starts with main
@@ -214,9 +258,9 @@ function test_main_prefix_is_not_a_valid_entry_point() { # @test
 
     assert_failure 1
 
-    expected="error: missing main function"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="missing main function"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Reject deliberate Bash syntax errors
@@ -227,9 +271,9 @@ function test_invalid_bash_is_rejected() { # @test
 
     assert_failure 1
 
-    expected="error: invalid Bash syntax"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="invalid Bash syntax"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Bypass normal checking only when check=false is explicit
@@ -249,7 +293,76 @@ function test_check_false_bypasses_normal_execution_validation() { # @test
     assert_failure 1
 
     expected="unsupported annotation or directive"
-    assert_output --partial "$expected"
+    assert_output ""
+    assert_stderr --partial "$expected"
+}
+
+# Honour checker modes declared for pre-execution validation
+function test_checker_directive_modes() { # @test
+    local expected
+    local fixture_name
+
+    for fixture_name in directive-check-mode-first directive-check-mode-all; do
+        check_argivo "valid/validation/${fixture_name}.avo"
+
+        assert_success
+
+        expected="No issues found"
+        assert_output ""
+        assert_stderr --partial "$expected"
+    done
+}
+
+# Reject an unsupported checker mode when checking is enabled
+function test_checker_directive_rejects_unsupported_mode() { # @test
+    local expected
+
+    check_argivo invalid/validation/directive-invalid-mode.avo
+
+    assert_failure 1
+
+    expected="unsupported checking mode: exhaustive"
+    assert_output ""
+    assert_stderr --partial "$expected"
+}
+
+# Report every independent pre-execution error and prevent execution
+function test_check_all_reports_independent_errors_before_execution() { # @test
+    local expected
+
+    run_argivo invalid/validation/multiple-checker-errors.avo
+
+    assert_failure 1
+
+    expected="unsupported annotation or directive: unknown"
+    assert_output ""
+    assert_stderr --partial "$expected"
+
+    expected="@hidden annotation should not have a value"
+    assert_stderr --partial "$expected"
+}
+
+# Ignore the mode attribute when pre-execution checking is disabled
+function test_check_false_ignores_mode() { # @test
+    local expected
+
+    run_argivo invalid/validation/check-disabled-mode.avo
+
+    assert_success
+
+    expected=$'checker bypassed\n'
+    assert_output "$expected"
+    assert_stderr ""
+
+    IFS= run --separate-stderr --keep-empty-lines \
+        "$ARGIVO_TEST_BIN" --check=all \
+        "$(fixture invalid/validation/check-disabled-mode.avo)"
+
+    assert_failure 1
+
+    expected="unsupported annotation or directive: unknown"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Execute an explicit command without main only when checking is disabled
@@ -268,14 +381,16 @@ function test_check_false_missing_main_behaviour() { # @test
     assert_failure 1
 
     expected=$'error: no command provided\n'
-    assert_output "$expected"
+    assert_output ""
+    assert_stderr "$expected"
 
     check_argivo invalid/validation/check-disabled-missing-main.avo
 
     assert_failure 1
 
-    expected="error: missing main function"
-    assert_output --partial "$expected"
+    expected="missing main function"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Reject malformed quoted defaults with compatible syntax diagnostics
@@ -295,9 +410,9 @@ function test_malformed_quoted_defaults_are_rejected() { # @test
 
         assert_failure 1
 
-        expected="error: invalid @param syntax"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        expected="invalid @param syntax"
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 
     for name in optparam-malformed-default optparam-default-whitespace \
@@ -307,18 +422,18 @@ function test_malformed_quoted_defaults_are_rejected() { # @test
 
         assert_failure 1
 
-        expected="error: invalid @optparam syntax"
-        assert_output --partial "$expected"
-        assert_stderr ""
+        expected="invalid @optparam syntax"
+        assert_output ""
+        assert_stderr --partial "$expected"
     done
 
     check_argivo invalid/options/optparam-after-description-quoted-default.avo
 
     assert_failure 1
 
-    expected="error: @optparam metadata cannot follow its description"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="@optparam metadata cannot follow its description"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Apply existing semantic validation to decoded quoted defaults
@@ -329,33 +444,33 @@ function test_quoted_default_semantics_are_validated() { # @test
 
     assert_failure 1
 
-    expected="error: invalid default value 'two values' for parameter 'count'"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="invalid default value 'two values' for parameter 'count'"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     check_argivo invalid/parameters/param-empty-natural-default.avo
 
     assert_failure 1
 
-    expected="error: invalid default value '' for parameter 'count'"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="invalid default value '' for parameter 'count'"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     check_argivo invalid/parameters/param-quoted-default-without-type.avo
 
     assert_failure 1
 
-    expected="error: default value 'two words' declared without a parameter type for 'value'"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="default value 'two words' declared without a parameter type for 'value'"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     check_argivo invalid/options/optparam-quoted-boolean-default.avo
 
     assert_failure 1
 
-    expected="error: boolean @optparam 'clean' cannot declare a default"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="boolean @optparam 'clean' cannot declare a default"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }
 
 # Reject duplicate default metadata across quoted and unquoted forms
@@ -366,15 +481,15 @@ function test_duplicate_quoted_defaults_are_rejected() { # @test
 
     assert_failure 1
 
-    expected="error: duplicate @param metadata: default"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="duplicate @param metadata: default"
+    assert_output ""
+    assert_stderr --partial "$expected"
 
     check_argivo invalid/options/optparam-duplicate-quoted-default.avo
 
     assert_failure 1
 
-    expected="error: duplicate @optparam metadata: default"
-    assert_output --partial "$expected"
-    assert_stderr ""
+    expected="duplicate @optparam metadata: default"
+    assert_output ""
+    assert_stderr --partial "$expected"
 }

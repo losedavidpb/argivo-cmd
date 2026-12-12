@@ -57,6 +57,70 @@ elif (($# > 1)); then
     exit 1
 fi
 
+# Output formatting
+# -----------------------
+
+# Enable ANSI colours only for an interactive terminal that permits them
+_ARGIVO_COLOR_BOLD=""
+_ARGIVO_COLOR_GREEN=""
+_ARGIVO_COLOR_RED=""
+_ARGIVO_COLOR_YELLOW=""
+_ARGIVO_COLOR_RESET=""
+
+if [[ -t 1 && "${TERM:-dumb}" != "dumb" && -z "${NO_COLOR:-}" ]]; then
+    _ARGIVO_COLOR_BOLD=$'\033[1m'
+    _ARGIVO_COLOR_GREEN=$'\033[32m'
+    _ARGIVO_COLOR_RED=$'\033[31m'
+    _ARGIVO_COLOR_YELLOW=$'\033[33m'
+    _ARGIVO_COLOR_RESET=$'\033[0m'
+fi
+
+readonly _ARGIVO_COLOR_BOLD _ARGIVO_COLOR_GREEN
+readonly _ARGIVO_COLOR_RED _ARGIVO_COLOR_YELLOW _ARGIVO_COLOR_RESET
+
+# Print a section heading in verbose or aggregate form
+function _argivo_test::print_heading() {
+    printf '%s%s%s' \
+        "$_ARGIVO_COLOR_BOLD" \
+        "$1" \
+        "$_ARGIVO_COLOR_RESET"
+
+    if [[ "$verbose" == true ]]; then
+        echo
+    else
+        printf ' '
+    fi
+}
+
+# Print a coloured status with an optional file path
+function _argivo_test::print_result() {
+    local result="$1"
+    local path="${2:-}"
+    local colour
+
+    case "$result" in
+        OK)
+            colour="$_ARGIVO_COLOR_GREEN"
+        ;;
+
+        FAIL)
+            colour="$_ARGIVO_COLOR_RED"
+        ;;
+
+        SKIPPED)
+            colour="$_ARGIVO_COLOR_YELLOW"
+        ;;
+    esac
+
+    if [[ -n "$path" ]]; then
+        printf '  %s%s%s\t%s\n' \
+            "$colour" "$result" "$_ARGIVO_COLOR_RESET" "$path"
+    else
+        printf '%s%s%s\n' \
+            "$colour" "$result" "$_ARGIVO_COLOR_RESET"
+    fi
+}
+
 # Change the working directory to load the project
 cd -- "$REPOSITORY_ROOT"
 
@@ -66,9 +130,12 @@ declare -a scripts=(
     "$ARGIVO_LIB"/private/*.bash
     "$ARGIVO_LIB"/public/*.bash
     examples/*.avo
+    tests/functional/*.bash
+    tests/functional/cases/*.bash
+    tests/functional/fixtures/valid/*/*.avo
+    tests/performance/*.bash
+    tests/performance/scripts/valid/*.avo
     tests/*.bash
-    tests/cases/*.bash
-    tests/fixtures/valid/*/*.avo
 )
 
 # Include installation scripts when available
@@ -83,11 +150,7 @@ status=0
 syntax_status=0
 
 # Validate Bash syntax
-if [[ "$verbose" == true ]]; then
-    echo "Checking Bash syntax..."
-else
-    echo -n "Checking Bash syntax... "
-fi
+_argivo_test::print_heading "Checking Bash syntax..."
 
 # Check the Bash syntax of each script
 for script in "${scripts[@]}"; do
@@ -98,9 +161,9 @@ for script in "${scripts[@]}"; do
     # Report individual validation results in verbose mode
     if [[ "$verbose" == true ]]; then
         if ((script_status == 0)); then
-            printf "  OK\t%s\n" "$script"
+            _argivo_test::print_result OK "$script"
         else
-            printf "  FAIL\t%s\n" "$script"
+            _argivo_test::print_result FAIL "$script"
         fi
     fi
 
@@ -111,7 +174,7 @@ for script in "${scripts[@]}"; do
 done
 
 # Validate fixtures with intentionally invalid Argivo syntax
-for fixture in tests/fixtures/invalid/*/*.avo; do
+for fixture in tests/functional/fixtures/invalid/*/*.avo; do
     # Skip fixtures containing intentionally invalid Bash syntax
     case "$fixture" in
         */invalid-bash.avo|\
@@ -128,9 +191,30 @@ for fixture in tests/fixtures/invalid/*/*.avo; do
     # Report individual validation results in verbose mode
     if [[ "$verbose" == true ]]; then
         if ((fixture_status == 0)); then
-            printf "  OK\t%s\n" "$fixture"
+            _argivo_test::print_result OK "$fixture"
         else
-            printf "  FAIL\t%s\n" "$fixture"
+            _argivo_test::print_result FAIL "$fixture"
+        fi
+    fi
+
+    # Track Bash syntax validation failures
+    if ((fixture_status != 0)); then
+        syntax_status=1
+    fi
+done
+
+# Syntax-check invalid performance inputs without passing them to ShellCheck
+for fixture in tests/performance/scripts/invalid/*.avo; do
+    fixture_status=0
+
+    bash -n "$fixture" || fixture_status=1
+
+    # Report individual validation results in verbose mode
+    if [[ "$verbose" == true ]]; then
+        if ((fixture_status == 0)); then
+            _argivo_test::print_result OK "$fixture"
+        else
+            _argivo_test::print_result FAIL "$fixture"
         fi
     fi
 
@@ -143,11 +227,11 @@ done
 # Report the overall Bash syntax validation result
 if ((syntax_status == 0)); then
     if [[ "$verbose" == false ]]; then
-        echo "OK"
+        _argivo_test::print_result OK
     fi
 else
     if [[ "$verbose" == false ]]; then
-        echo "FAIL"
+        _argivo_test::print_result FAIL
     fi
 
     status=1
@@ -159,11 +243,7 @@ if [[ "$verbose" == true ]]; then
 fi
 
 # Run static analysis using ShellCheck
-if [[ "$verbose" == true ]]; then
-    echo "Running ShellCheck..."
-else
-    echo -n "Running ShellCheck... "
-fi
+_argivo_test::print_heading "Running ShellCheck..."
 
 # Check whether ShellCheck is installed
 if command -v shellcheck >/dev/null 2>&1; then
@@ -178,9 +258,9 @@ if command -v shellcheck >/dev/null 2>&1; then
         # Report individual validation results in verbose mode
         if [[ "$verbose" == true ]]; then
             if ((script_status == 0)); then
-                printf "  OK\t%s\n" "$script"
+                _argivo_test::print_result OK "$script"
             else
-                printf "  FAIL\t%s\n" "$script"
+                _argivo_test::print_result FAIL "$script"
             fi
         fi
 
@@ -193,17 +273,17 @@ if command -v shellcheck >/dev/null 2>&1; then
     # Report the overall ShellCheck validation result
     if ((shellcheck_status == 0)); then
         if [[ "$verbose" == false ]]; then
-            echo "OK"
+            _argivo_test::print_result OK
         fi
     else
         if [[ "$verbose" == false ]]; then
-            echo "FAIL"
+            _argivo_test::print_result FAIL
         fi
 
         status=1
     fi
 else
-    echo "SKIPPED"
+    _argivo_test::print_result SKIPPED
 fi
 
 # Exit with a failure status if any validation failed
